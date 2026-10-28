@@ -6,8 +6,9 @@ export type Img = { w: number; h: number; data: Uint8ClampedArray }
 // selfie_multiclass_256x256 categories
 export const CLS = { bg: 0, hair: 1, bodySkin: 2, faceSkin: 3, clothes: 4, others: 5 } as const
 export type Field<T> = { value: T; confidence: number }
-/** raw = measured colour (median OKLab of the region's dominant cluster); name/hex = nearest kit palette entry (CIEDE2000). */
-export type Colour = { raw: string; palette: PaletteName; name: string; hex: string; dE: number } | null
+/** raw = the region's colour before v0.1 handling (median of the unbalanced dominant cluster); measured = after white
+ *  balance + 70th-percentile lightness (what gets snapped); chroma = CIELab C* of measured (black/charcoal gate). */
+export type Colour = { raw: string; measured: string; palette: PaletteName; name: string; hex: string; dE: number; chroma: number } | null
 /** Exactly the fields in design/pixeldate/pixel-avatar/SPEC.md ("What detection needs to hand the kit"), each with a confidence. */
 export type Descriptor = {
   v: 1
@@ -44,8 +45,9 @@ export function gate(poses: Lm[][]): AvatarError | null {
 const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
 const unlin = (c: number) => { const v = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055; return Math.max(0, Math.min(255, Math.round(v * 255))) }
 const LIN = new Float32Array(256).map((_, i) => lin(i))
-export function toLab(r: number, g: number, b: number): [number, number, number] {
-  const R = LIN[r], G = LIN[g], B = LIN[b]
+export function toLab(r: number, g: number, b: number): [number, number, number] { return linLab(LIN[r], LIN[g], LIN[b]) }
+/** OKLab from linear-light RGB (0..1). */
+export function linLab(R: number, G: number, B: number): [number, number, number] {
   const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B)
   const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B)
   const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B)
@@ -57,19 +59,24 @@ export function labHex(L: number, a: number, b: number) {
   return '#' + rgb.map(c => unlin(c).toString(16).padStart(2, '0')).join('')
 }
 
-// ---- k-means in OKLab, largest cluster's per-channel median ----
-type Dom = { hex: string; lab: [number, number, number]; n: number; share: number; spread: number }
-export function dominant(pts: Float32Array, k = 3): Dom | null {
+// ---- k-means in OKLab, largest cluster ----
+// v0.1 (SPEC "Dark and dim clothes"): lightness is down-weighted in the clustering so the lit and shadowed folds of one
+// garment stay one cluster (only hue/chroma splits it), and the cluster's lightness is read at the 70th percentile
+// instead of the median so shadow doesn't win. a/b stay the cluster median.
+type Dom = { hex: string; lab: [number, number, number]; n: number; share: number; spread: number; medL: number }
+const LW = 0.4   // lightness weight in the clustering distance
+export function dominant(pts: Float32Array, k = 3, lp = 0.7): Dom | null {
   const n = pts.length / 3
   if (n < 12) return null
   let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
   const c = new Float32Array(k * 3), asg = new Uint8Array(n)
+  const dist = (i: number, q: number) => { const dl = (pts[i * 3] - c[q * 3]) * LW, da = pts[i * 3 + 1] - c[q * 3 + 1], db = pts[i * 3 + 2] - c[q * 3 + 2]; return dl * dl + da * da + db * db }
   // k-means++ init
-  let first = Math.floor(rnd() * n); c.set(pts.subarray(first * 3, first * 3 + 3), 0)
+  const first = Math.floor(rnd() * n); c.set(pts.subarray(first * 3, first * 3 + 3), 0)
   const d2 = new Float32Array(n)
   for (let j = 1; j < k; j++) {
     let sum = 0
-    for (let i = 0; i < n; i++) { let best = Infinity; for (let q = 0; q < j; q++) { const dl = pts[i * 3] - c[q * 3], da = pts[i * 3 + 1] - c[q * 3 + 1], db = pts[i * 3 + 2] - c[q * 3 + 2]; best = Math.min(best, dl * dl + da * da + db * db) } d2[i] = best; sum += best }
+    for (let i = 0; i < n; i++) { let best = Infinity; for (let q = 0; q < j; q++) best = Math.min(best, dist(i, q)); d2[i] = best; sum += best }
     let t = rnd() * sum, pick = n - 1; for (let i = 0; i < n; i++) { t -= d2[i]; if (t <= 0) { pick = i; break } }
     c.set(pts.subarray(pick * 3, pick * 3 + 3), j * 3)
   }
@@ -77,7 +84,7 @@ export function dominant(pts: Float32Array, k = 3): Dom | null {
     const acc = new Float64Array(k * 4)
     for (let i = 0; i < n; i++) {
       let best = Infinity, bq = 0
-      for (let q = 0; q < k; q++) { const dl = pts[i * 3] - c[q * 3], da = pts[i * 3 + 1] - c[q * 3 + 1], db = pts[i * 3 + 2] - c[q * 3 + 2], d = dl * dl + da * da + db * db; if (d < best) { best = d; bq = q } }
+      for (let q = 0; q < k; q++) { const d = dist(i, q); if (d < best) { best = d; bq = q } }
       asg[i] = bq; acc[bq * 4] += pts[i * 3]; acc[bq * 4 + 1] += pts[i * 3 + 1]; acc[bq * 4 + 2] += pts[i * 3 + 2]; acc[bq * 4 + 3]++
     }
     for (let q = 0; q < k; q++) if (acc[q * 4 + 3]) for (let e = 0; e < 3; e++) c[q * 3 + e] = acc[q * 4 + e] / acc[q * 4 + 3]
@@ -86,9 +93,29 @@ export function dominant(pts: Float32Array, k = 3): Dom | null {
   const big = cnt.indexOf(Math.max(...cnt))
   const ch: number[][] = [[], [], []]
   for (let i = 0; i < n; i++) if (asg[i] === big) for (let e = 0; e < 3; e++) ch[e].push(pts[i * 3 + e])
-  const med = ch.map(a => { a.sort((x, y) => x - y); return a[a.length >> 1] }) as [number, number, number]
-  let sp = 0; for (let i = 0; i < n; i++) if (asg[i] === big) { const dl = pts[i * 3] - med[0], da = pts[i * 3 + 1] - med[1], db = pts[i * 3 + 2] - med[2]; sp += Math.sqrt(dl * dl + da * da + db * db) }
-  return { hex: labHex(...med), lab: med, n, share: cnt[big] / n, spread: sp / cnt[big] }
+  for (const a of ch) a.sort((x, y) => x - y)
+  const q = (a: number[], f: number) => a[Math.min(a.length - 1, Math.floor(a.length * f))]
+  const lab: [number, number, number] = [q(ch[0], lp), q(ch[1], 0.5), q(ch[2], 0.5)]
+  let sp = 0; for (let i = 0; i < n; i++) if (asg[i] === big) { const dl = pts[i * 3] - lab[0], da = pts[i * 3 + 1] - lab[1], db = pts[i * 3 + 2] - lab[2]; sp += Math.sqrt(dl * dl + da * da + db * db) }
+  return { hex: labHex(...lab), lab, n, share: cnt[big] / n, spread: sp / cnt[big], medL: q(ch[0], 0.5) }
+}
+
+/* Grey-world white balance (SPEC v0.1). Gains are estimated over the whole person crop (person + surroundings) and
+   then applied to every region's pixels before clustering. Estimating them inside a single garment region would push
+   that garment itself to grey (a red hoodie's mean is red, not a cast), so the scene around it is used instead.
+   Gains are clamped to 0.8..1.25 per channel so a strongly coloured backdrop can't repaint the outfit. */
+export type Gains = [number, number, number]
+export function greyWorld(img: Img, box: Box): Gains {
+  let r = 0, g = 0, b = 0, n = 0
+  const x0 = Math.max(0, Math.floor(box[0])), x1 = Math.min(img.w, Math.ceil(box[2])), y0 = Math.max(0, Math.floor(box[1])), y1 = Math.min(img.h, Math.ceil(box[3]))
+  for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) {
+    const i = (y * img.w + x) * 4, R = LIN[img.data[i]], G = LIN[img.data[i + 1]], B = LIN[img.data[i + 2]]
+    if (Math.max(R, G, B) > 0.95 || R + G + B < 0.01) continue   // clipped highlights / black don't carry the cast
+    r += R; g += G; b += B; n++
+  }
+  if (!n) return [1, 1, 1]
+  const m = (r + g + b) / 3, cl = (v: number) => Math.max(0.8, Math.min(1.25, v))
+  return [cl(m / Math.max(1e-6, r)), cl(m / Math.max(1e-6, g)), cl(m / Math.max(1e-6, b))]
 }
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
@@ -97,7 +124,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000
 type Box = [number, number, number, number]
 
 /** OKLab samples from mask pixels of the given classes inside an image-px box, eroded by `er` mask px. */
-function sample(img: Img, m: Mask, cls: number[], box: Box, er = 1, cap = 5000) {
+function sample(img: Img, m: Mask, cls: number[], box: Box, er = 1, cap = 5000, wb: Gains = [1, 1, 1]) {
   const [bx0, by0, bx1, by1] = box, want = new Uint8Array(8); for (const c of cls) want[c] = 1
   const idx: number[] = []
   const i0 = Math.max(er, Math.floor(bx0 - m.x0)), i1 = Math.min(m.w - 1 - er, Math.ceil(bx1 - m.x0))
@@ -112,18 +139,20 @@ function sample(img: Img, m: Mask, cls: number[], box: Box, er = 1, cap = 5000) 
   for (let q = 0, o = 0; o < out.length; q += step, o += 3) {
     const p = idx[Math.floor(q)], x = m.x0 + (p % W), y = m.y0 + ((p / W) | 0)
     const ip = (Math.min(img.h - 1, y) * img.w + Math.min(img.w - 1, x)) * 4
-    const L = toLab(img.data[ip], img.data[ip + 1], img.data[ip + 2]); out[o] = L[0]; out[o + 1] = L[1]; out[o + 2] = L[2]
+    const L = linLab(Math.min(1, LIN[img.data[ip]] * wb[0]), Math.min(1, LIN[img.data[ip + 1]] * wb[1]), Math.min(1, LIN[img.data[ip + 2]] * wb[2])); out[o] = L[0]; out[o + 1] = L[1]; out[o + 2] = L[2]
   }
   return { pts: out, count: idx.length }
 }
 type CF = Field<Colour> & { lab?: [number, number, number] }
-function colour(img: Img, m: Mask, cls: number[], box: Box, ref: number, vis: number, pal: PaletteName, er = 1): CF {
-  const s = sample(img, m, cls, box, er), d = dominant(s.pts)
+/** One region's colour. `lp` = lightness percentile (0.7 for clothes per SPEC v0.1, median for skin/hair). */
+function colour(img: Img, m: Mask, cls: number[], box: Box, ref: number, vis: number, pal: PaletteName, er = 1, wb: Gains = [1, 1, 1], lp = 0.5): CF {
+  const s = sample(img, m, cls, box, er, 5000, wb), d = dominant(s.pts, 3, lp)
   if (!d) return { value: null, confidence: 0 }
+  const raw = sample(img, m, cls, box, er, 5000), dr = dominant(raw.pts, 3, 0.5)   // unbalanced median, kept for reference
   const sn = snap(d.hex, pal)
   // more pixels, one clear dominant colour, tight cluster, visible landmarks, and a snap that isn't a coin-toss -> higher
   const conf = clamp(s.count / ref) * clamp(0.4 + d.share) * clamp(1.2 - d.spread * 4) * clamp(vis) * clamp(0.6 + sn.gap / 10)
-  return { value: { raw: d.hex, palette: pal, name: sn.name, hex: sn.hex, dE: sn.dE }, confidence: r2(conf), lab: d.lab }
+  return { value: { raw: dr ? dr.hex : d.hex, measured: d.hex, palette: pal, name: sn.name, hex: sn.hex, dE: sn.dE, chroma: sn.chroma }, confidence: r2(conf), lab: d.lab }
 }
 /** Class histogram inside an image-px box of a mask. */
 function hist(m: Mask, box: Box) {
@@ -194,24 +223,26 @@ export function describe(img: Img, lm: Lm[], world: Lm[] | undefined, body: Mask
   let midSkin = 0, mn = 0; for (let f = 0.55; f <= 0.96; f += 0.04) { mn++; if (at(S.x + (H.x - S.x) * f, S.y + T * f, lr) === CLS.bodySkin) midSkin++ }
   M.hemL = r2(hemL); M.hemR = r2(hemR); M.bridged = r2(bridged); M.bridgedLow = r2(bridgedLow); M.flare = r2(flare); M.kneeFlare = r2(kneeFlare); M.midSkin = r2(midSkin / mn)
 
-  // ---- colours ----
-  const skin = colour(img, head, [CLS.faceSkin, CLS.bodySkin], [S.x - wide * 1.5, 0, S.x + wide * 1.5, S.y + T * 0.6], ref(0.03), vis(0), 'skin', 1)
-  const hair = colour(img, head, [CLS.hair], [S.x - wide * 1.5, 0, S.x + wide * 1.5, H.y], ref(0.03), vis(0), 'hair', 1)
-  const top = colour(img, body, [CLS.clothes], [xL - wide * 0.6, S.y - T * 0.12, xR + wide * 0.6, H.y - T * 0.05], ref(0.25), vis(11, 12, 23, 24), 'cloth', 2)
+  // ---- colours (v0.1: grey-world balanced, clothes lightness at p70, chroma-gated black) ----
+  const wb = greyWorld(img, [body.x0, body.y0, body.x0 + body.w, body.y0 + body.h])
+  M.wbR = r3(wb[0]); M.wbG = r3(wb[1]); M.wbB = r3(wb[2])
+  const skin = colour(img, head, [CLS.faceSkin, CLS.bodySkin], [S.x - wide * 1.5, 0, S.x + wide * 1.5, S.y + T * 0.6], ref(0.03), vis(0), 'skin', 1, wb)
+  const hair = colour(img, head, [CLS.hair], [S.x - wide * 1.5, 0, S.x + wide * 1.5, H.y], ref(0.03), vis(0), 'hair', 1, wb)
+  const top = colour(img, body, [CLS.clothes], [xL - wide * 0.6, S.y - T * 0.12, xR + wide * 0.6, H.y - T * 0.05], ref(0.25), vis(11, 12, 23, 24), 'cloth', 2, wb, 0.7)
   const botEnd = hem >= 1.9 ? A.y - T * 0.08 : Math.max(H.y + T * 0.2, (hem <= 1 ? H.y + (kneeY - H.y) * hem : kneeY + (A.y - kneeY) * (hem - 1)) - T * 0.04)
-  const bottom = colour(img, body, [CLS.clothes], [xL - wide * 0.4, H.y + T * 0.08, xR + wide * 0.4, botEnd], ref(0.2), vis(23, 24, 25, 26), 'cloth', 2)
+  const bottom = colour(img, body, [CLS.clothes], [xL - wide * 0.4, H.y + T * 0.08, xR + wide * 0.4, botEnd], ref(0.2), vis(23, 24, 25, 26), 'cloth', 2, wb, 0.7)
   // legs (SPEC: bare = skin colour, or tights in a cloth colour): lower legs below the hem, above the ankles
   const shin: Box = [Math.min(P[25].x, P[26].x, P[27].x, P[28].x) - T * 0.12, Math.max(botEnd, kneeY), Math.max(P[25].x, P[26].x, P[27].x, P[28].x) + T * 0.12, A.y - T * 0.04]
   const sh = hist(body, shin), legSkin = sh.h[CLS.bodySkin], legCloth = sh.h[CLS.clothes]
   const legs: CF = hem >= 1.9 && legCloth >= legSkin
-    ? (() => { const c = colour(img, body, [CLS.clothes], shin, ref(0.05), vis(25, 26, 27, 28), 'cloth', 1); notes.push('legs covered to the ankle: legs colour = trousers/tights fabric'); return c })()
-    : colour(img, body, [CLS.bodySkin], shin, ref(0.03), vis(25, 26, 27, 28), 'skin', 1)
+    ? (() => { const c = colour(img, body, [CLS.clothes], shin, ref(0.05), vis(25, 26, 27, 28), 'cloth', 1, wb, 0.7); notes.push('legs covered to the ankle: legs colour = trousers/tights fabric'); return c })()
+    : colour(img, body, [CLS.bodySkin], shin, ref(0.03), vis(25, 26, 27, 28), 'skin', 1, wb)
   const feet = [[27, 29, 31], [28, 30, 32]].map(f => {
     const xs = f.map(k => P[k].x), ys = f.map(k => P[k].y)
     return [Math.min(...xs) - T * 0.1, P[f[0]].y + T * 0.02, Math.max(...xs) + T * 0.1, Math.max(...ys) + T * 0.12] as Box
   })
   const shoeBox: Box = [Math.min(feet[0][0], feet[1][0]), Math.min(feet[0][1], feet[1][1]), Math.max(feet[0][2], feet[1][2]), Math.max(feet[0][3], feet[1][3])]
-  const shoes = colour(img, body, [CLS.clothes, CLS.others], shoeBox, ref(0.03), vis(27, 28, 29, 30, 31, 32), 'cloth', 1)
+  const shoes = colour(img, body, [CLS.clothes, CLS.others], shoeBox, ref(0.03), vis(27, 28, 29, 30, 31, 32), 'cloth', 1, wb, 0.7)
   const fh = hist(body, shoeBox).h
   if (fh[CLS.bodySkin] > fh[CLS.clothes] + fh[CLS.others]) { shoes.confidence = r2(shoes.confidence * 0.5); notes.push('feet mostly skin (sandals/heels/bare feet?)') }
 

@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
 const URL_ = process.env.URL || 'http://localhost:4173/Pixeldate/app/?avatar=debug'
 const DIR = process.env.PHOTOS || '/workspace/pixeldate-avatar-testphotos'
-const OUT = new URL('../shots/avatar-spike/', import.meta.url).pathname
+const OUT = process.env.OUT || new URL('../shots/avatar-spike/', import.meta.url).pathname
 mkdirSync(OUT, { recursive: true })
 const photos = readdirSync(DIR).filter(f => /\.(jpe?g|png|webp)$/i.test(f)).sort()
 const origin = new URL(URL_).origin

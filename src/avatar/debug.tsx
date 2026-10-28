@@ -1,7 +1,9 @@
 /* ?avatar=debug : spike debug view for pixel-avatar detection. Lazy chunk; not part of the app's normal load. */
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { analysePhoto, preload, type Result, type LoadInfo } from './index'
+import { analysePhoto, preload, type Result, type LoadInfo, type Mode } from './index'
+const MODE: Mode = new URLSearchParams(location.search).get('seg') === 'full' ? 'full' : 'lite'
+;(window as any).__pdAvatar = { analysePhoto, preload }
 
 const COL: [number, number, number, number][] = [[0, 0, 0, 0], [255, 0, 200, 150], [255, 170, 0, 130], [255, 230, 0, 150], [0, 160, 255, 120], [0, 255, 120, 160]]
 const NAMES = ['background', 'hair', 'body skin', 'face skin', 'clothes', 'others']
@@ -29,20 +31,20 @@ function Debug() {
   const [r, setR] = useState<Result | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState('loading models…')
   const [load, setLoad] = useState<LoadInfo | null>(null), [mask, setMask] = useState(true), [name, setName] = useState('')
   const cv = useRef<HTMLCanvasElement>(null), bm = useRef<ImageBitmap | null>(null)
-  useEffect(() => { const t = performance.now(); preload().then(l => { setLoad({ ...l, ms: { ...l.ms, coldFromPage: performance.now() - t } }); setBusy('') }, e => { setErr(String(e)); setBusy('') }) }, [])
+  useEffect(() => { const t = performance.now(); preload(MODE).then(l => { setLoad({ ...l, ms: { ...l.ms, coldFromPage: performance.now() - t } }); setBusy('') }, e => { setErr(String(e)); setBusy('') }) }, [])
   useEffect(() => { if (r && bm.current && cv.current) draw(cv.current, bm.current, r, mask) }, [r, mask])
   useEffect(() => { const d = document.documentElement.dataset; d.avatar = busy ? 'busy' : err ? 'error' : r ? 'done' : 'ready'; (window as any).__avatarDebug = { r, load, err } }, [busy, err, r, load])
   const pick = async (f: File | undefined) => {
     if (!f) return
     setName(f.name); setErr(''); setR(null); setBusy('analysing…')
-    try { const t = performance.now(); bm.current = await createImageBitmap(f, { imageOrientation: 'from-image' }); const res = await analysePhoto(f); res.ms.roundTrip = Math.round(performance.now() - t); setR(res) }
+    try { const t = performance.now(); bm.current = await createImageBitmap(f, { imageOrientation: 'from-image' }); const res = await analysePhoto(f, MODE); res.ms.roundTrip = Math.round(performance.now() - t); setR(res) }
     catch (e) { setErr(String(e)) } finally { setBusy('') }
   }
   const d = r?.ok ? r.descriptor : null
   const fmt = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${k}: ${Math.round(v)} ms`).join('  ·  ')
   return <div style={{ font: '14px/1.4 system-ui, sans-serif', color: '#eee', background: '#151225', minHeight: '100vh', padding: 16, boxSizing: 'border-box' }}>
     <h1 style={{ font: '600 18px system-ui', margin: '0 0 8px' }}>Pixel avatar · detection debug</h1>
-    <p style={{ margin: '0 0 8px', opacity: 0.7 }}>On-device only: MediaPipe pose (lite) + multiclass selfie segmentation, self-hosted. The photo never leaves this page.</p>
+    <p style={{ margin: '0 0 8px', opacity: 0.7 }}>On-device only: MediaPipe pose (lite) + {MODE === 'lite' ? 'selfie + hair segmenters + skin colour (lite)' : 'multiclass selfie segmentation (full)'}, self-hosted. ?seg=full for the multiclass model. The photo never leaves this page.</p>
     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
       <input id="avatar-file" type="file" accept="image/*" onChange={e => pick(e.target.files?.[0])} />
       <label><input type="checkbox" checked={mask} onChange={e => setMask(e.target.checked)} /> mask overlay</label>
@@ -71,4 +73,7 @@ function Debug() {
     </div>
   </div>
 }
-export function mount(el: HTMLElement) { createRoot(el).render(<Debug />) }
+export function mount(el: HTMLElement) {
+  if (/[?&]avatar=flow/.test(location.search)) void import('./flow/flow').then(m => m.mount(el))
+  else createRoot(el).render(<Debug />)
+}

@@ -1,11 +1,13 @@
-/* Kit v0 palettes (base colour of each ramp), copied from design/pixeldate/pixel-avatar/sprites/kit.json.
-   Detected colours snap to the nearest entry by CIEDE2000 in CIELab (D65), as SPEC.md says. */
-export const SKIN: Record<string, string> = { 'porcelain': '#F6D3B8', 'fair': '#F4BE95', 'warm': '#E3A47C', 'olive': '#C99366', 'tan': '#B87A4F', 'brown': '#8E5A38', 'deep': '#6B4029', 'ebony': '#4E2E1E' }
-export const HAIR: Record<string, string> = { 'black': '#1E1A26', 'dark-brown': '#3B2418', 'brown': '#6B4228', 'auburn': '#9A3E22', 'ginger': '#D9772E', 'blonde': '#E9B649', 'platinum': '#EFE3C4', 'grey': '#A8A3B4', 'pink': '#FF8FB1' }
-export const CLOTH: Record<string, string> = { 'coral': '#FF6F59', 'mint': '#48E5C2', 'butter': '#FFD84D', 'violet': '#8F7BFF', 'white': '#FFF6EC', 'black': '#26213A', 'grey': '#8C88A0', 'navy': '#2F3E7A', 'denim': '#4A6FB0', 'red': '#D63A4A', 'green': '#4E8A4A', 'khaki': '#B9A27A', 'brown': '#7A4E30', 'pink': '#FF9EC0' }
+/* Kit palettes (base colour of each ramp) come from the generated kit (tools/avatar-kit.py <- GD's sprites/kit.json,
+   the single source of truth). Detected colours snap to the nearest entry by CIEDE2000 in CIELab (D65), as SPEC.md says. */
+import { CLOTH as CLOTH_R, HAIRC, SKIN as SKIN_R } from './kit/kit.gen'
+const base = (p: Record<string, readonly string[]>) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v[0]])) as Record<string, string>
+export const SKIN = base(SKIN_R), HAIR = base(HAIRC), CLOTH = base(CLOTH_R)
 export type PaletteName = 'skin' | 'hair' | 'cloth'
 const PAL = { skin: SKIN, hair: HAIR, cloth: CLOTH }
-
+/** SPEC v0.1: only a near-grey colour (CIELab C* below this) may snap to black/charcoal, so dark blues stay navy/denim. */
+export const NEUTRAL_C = 8
+const DARK_NEUTRALS: Record<PaletteName, string[]> = { skin: [], hair: ['black'], cloth: ['black', 'charcoal'] }
 const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
 export function hexLab(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16), r = lin(n >> 16), g = lin((n >> 8) & 255), b = lin(n & 255)
@@ -30,6 +32,7 @@ export function de2000([L1, a1, b1]: number[], [L2, a2, b2]: number[]) {
 }
 /** Nearest palette entry (and runner-up gap, used for confidence). */
 export function snap(hex: string, pal: PaletteName) {
-  const L = hexLab(hex), r = Object.entries(PAL[pal]).map(([name, h]) => ({ name, hex: h, dE: de2000(L, hexLab(h)) })).sort((a, b) => a.dE - b.dE)
-  return { name: r[0].name, hex: r[0].hex, dE: Math.round(r[0].dE * 10) / 10, gap: r[1].dE - r[0].dE }
+  const L = hexLab(hex), chroma = Math.hypot(L[1], L[2]), gated = chroma >= NEUTRAL_C ? DARK_NEUTRALS[pal] : []
+  const r = Object.entries(PAL[pal]).filter(([name]) => !gated.includes(name)).map(([name, h]) => ({ name, hex: h, dE: de2000(L, hexLab(h)) })).sort((a, b) => a.dE - b.dE)
+  return { name: r[0].name, hex: r[0].hex, dE: Math.round(r[0].dE * 10) / 10, gap: r[1].dE - r[0].dE, chroma: Math.round(chroma * 10) / 10 }
 }

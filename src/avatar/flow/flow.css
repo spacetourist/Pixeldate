@@ -1,8 +1,8 @@
 /* ?avatar=flow screens (GD mocks m1/m2/m3). Lazy chunk CSS: never part of the app's initial load. */
-.avf{--bg:#0C0722;--panel:#161033;--tile:#1E1640;--sec:#281D52;position:fixed;inset:0;overflow-y:auto;scroll-padding-bottom:190px;background:#08041A;color:var(--text,#FFF6EC);font:15px/1.4 var(--font-ui);display:flex;justify-content:center}
+.avf{--bg:#0C0722;--panel:#161033;--tile:#1E1640;--sec:#281D52;position:fixed;inset:0;overflow-y:auto;--foot:172px;scroll-padding-bottom:calc(var(--foot) + 16px);background:#08041A;color:var(--text,#FFF6EC);font:15px/1.4 var(--font-ui);display:flex;justify-content:center}
 .avf *{box-sizing:border-box}
-.av-ph{width:100%;max-width:430px;min-height:100dvh;background:var(--bg);position:relative;display:flex;flex-direction:column;padding-bottom:28px}
-@media (min-width:700px){.avf{align-items:safe center;padding:24px 0}.av-ph{min-height:844px;max-height:none;border:3px solid #05020F;width:390px}}
+.av-ph{width:100%;max-width:430px;min-height:100dvh;background:var(--bg);position:relative;display:flex;flex-direction:column}
+@media (min-width:700px){.avf{align-items:safe center;padding:24px 0}.avf .av-cta{bottom:-24px}.av-ph{min-height:844px;max-height:none;border:3px solid #05020F;width:390px}}
 .av-top{display:flex;align-items:center;gap:10px;padding:18px 20px 6px}
 .av-back{width:36px;height:36px;background:var(--tile);border:3px solid #05020F;display:grid;place-items:center;font-weight:800;color:inherit;font-size:18px;padding:0;cursor:pointer}
 .av-step{color:#A49CC2;font-size:13px;margin-left:auto}
@@ -13,7 +13,10 @@
 .av-drop img{display:block;margin:0 auto;image-rendering:pixelated}
 .av-drop small{display:block;color:#A49CC2;font-size:13px;margin-top:8px}
 .av-chip{display:inline-flex;gap:6px;align-items:center;background:#0E2E33;color:#8DF2DA;border:2px solid #05020F;padding:6px 10px;font-size:13px;font-weight:600}
-.av-cta{margin-top:auto;padding:16px 20px 0;display:flex;flex-direction:column;gap:14px;position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 18px)}
+.av-cta{margin-top:auto;padding:16px 20px 20px;display:flex;flex-direction:column;gap:14px;position:sticky;bottom:0;z-index:3;background:var(--bg)}
+/* v0.2 sticky footer: 24px fade from night to transparent above it; --foot = 16 + 56+5 + 14 + 56+5 + 20 (two buttons) */
+.av-cta::before{content:"";position:absolute;left:0;right:0;top:-24px;height:24px;background:linear-gradient(to top,var(--bg),transparent);pointer-events:none}
+.av-cta.foot{margin-top:16px}
 .av-btn{height:56px;border:3px solid #05020F;box-shadow:0 5px 0 #05020F;display:grid;place-items:center;font:800 17px var(--font-ui);background:var(--sec);color:var(--text,#FFF6EC);cursor:pointer;width:100%;position:relative}
 .av-btn.y{background:#FFD84D;color:#05020F}
 .av-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:0 2px 0 #05020F}
@@ -26,12 +29,12 @@
 .av-err{margin:0 20px 10px;padding:10px 12px;background:#2E2614;border:3px solid #05020F;color:#FFD84D;font-weight:700}
 .av-err small{display:block;color:#A49CC2;font-weight:400}
 .av-got{display:flex;gap:14px;padding:16px 20px 0}
-.av-photo{position:relative;width:150px;height:300px;border:3px solid #05020F;overflow:hidden;flex:none;background:#000}
+.av-photo{position:relative;width:150px;height:232px;border:3px solid #05020F;overflow:hidden;flex:none;background:#000}
 .av-photo img{width:100%;height:100%;object-fit:cover;filter:saturate(.9)}
 .av-photo::after{content:"";position:absolute;inset:0;background:rgba(12,7,34,.35)}
 .av-photo i{position:absolute;border:2px solid;z-index:1}
 .av-photo span{position:absolute;bottom:0;left:0;right:0;background:#05020F;font-size:11px;text-align:center;padding:3px;color:#A49CC2;z-index:2}
-.av-stage{flex:1;background:var(--panel);border:3px solid #05020F;display:grid;place-items:end center;padding-bottom:10px;background-image:linear-gradient(var(--panel) 78%,var(--tile) 78%);min-height:300px}
+.av-stage{flex:1;background:var(--panel);border:3px solid #05020F;display:grid;place-items:end center;padding-bottom:10px;background-image:linear-gradient(var(--panel) 78%,var(--tile) 78%);min-height:232px;height:232px}
 .av-stage canvas,.av-tile canvas{image-rendering:pixelated;display:block}
 .av-h{font:700 13px var(--font-ui);color:#A49CC2;padding:14px 20px 0;margin:0;display:flex;align-items:center;gap:8px}
 .av-h em{font-style:normal;color:#FFD84D;font-size:11px;font-weight:800;letter-spacing:.04em}

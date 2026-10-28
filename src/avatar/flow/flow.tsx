@@ -114,7 +114,7 @@ function Got({ atlas, res, photo, m, setM, onTweak, onDone, onBack }: { atlas: A
       <button key={k} role="radio" aria-checked={m.options.hair === k} className={'av-tile zoom' + (m.options.hair === k ? ' sel' : '')} onClick={() => set('hair', k)} data-t={'av-hair-' + k}>
         <Px atlas={atlas} o={{ ...o, hair: k }} scale={4} />{k === m.bestHair && <b>BEST MATCH</b>}</button>)}</div>
     <Rows o={o} check={m.check} onRow={r => onTweak(ROW_TAB[r])} />
-    <div className="av-cta">
+    <div className="av-cta foot">
       <button className="av-btn y" disabled={!m.options.build || !m.options.hair} onClick={onDone} data-t="av-thatsme">That's me</button>
       <button className="av-btn" onClick={() => onTweak()} data-t="av-tweak">Tweak it</button>
     </div>

@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.join(KIT, 'tools'))
 import kit as K  # noqa: E402
 
 meta = json.load(open(os.path.join(KIT, 'sprites', 'kit.json')))
-SLOTS = 'SsHhgTtnBbFfJjKWwELqrAaYZG'   # every slot char kit.py draws with ('.' = empty)
+SLOTS = 'SsHhgTtnBbFfJjKWwELqrAaOYZG'   # every slot char kit.py draws with ('.' = empty)
 
 cells = []  # (name, grid)
 for b in K.BUILDS: cells.append((f'body.{b}', K.body(b)))

@@ -7,7 +7,7 @@ import { readdirSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 const ORIGIN = 'http://localhost:4173', APP = ORIGIN + '/Pixeldate/app/'
 const DIR = process.env.PHOTOS || '/workspace/pixeldate-avatar-testphotos'
-const OUT = process.env.OUT || new URL('../shots/avatar-v01/', import.meta.url).pathname
+const OUT = process.env.OUT || new URL('../shots/avatar-v02/', import.meta.url).pathname
 const GD = process.env.KIT_DIR || '/workspace/design/pixeldate/pixel-avatar'
 mkdirSync(OUT, { recursive: true })
 const photos = readdirSync(DIR).filter(f => /\.(jpe?g|png|webp)$/i.test(f)).sort()
@@ -65,6 +65,7 @@ const acc = []
   await ctx.close()
 }
 
+if (process.env.ACC_ONLY) { writeFileSync(join(OUT, 'acc.json'), JSON.stringify(acc, null, 1)); await browser.close(); process.exit(0) }
 // ---------- (2) TS compose vs GD's kit.py renders ----------
 let composeCheck
 {
@@ -110,6 +111,7 @@ async function flowShots(vp, tag) {
       await shot('got-you' + (tag === '390x844' ? '-' + id : ''))
       await page.evaluate(() => { const s = document.querySelector('.avf'); s.scrollTop = s.scrollHeight }); await page.waitForTimeout(80)
       await shot('got-you' + (tag === '390x844' ? '-' + id : '') + '-scrolled')
+      if (tag === '390x844') { await page.evaluate(() => { document.querySelector('.avf').scrollTop = 0 }); await page.waitForTimeout(60); await page.screenshot({ path: join(OUT, `got-you-${id}-fold-${tag}.png`) }) }
       await page.evaluate(() => { document.querySelector('.avf').scrollTop = 0 })
     }
     if (i === 0) {
@@ -126,6 +128,15 @@ async function flowShots(vp, tag) {
       console.log(`[${tag}] saved pd.avatar ${Buffer.byteLength(saved)} B: ${saved}`)
       await shot('saved')
       await tap('.av-back'); await tap('.av-back'); await page.waitForFunction(() => document.documentElement.dataset.avatarFlow === 'got')
+    }
+    // v0.2: detected hat -> cap by default; Extras offers cap and beanie in the same (sampled) colour
+    if (tag === '390x844' && await page.evaluate(() => window.__pdFlow.m.options.acc === 'cap')) {
+      await tap('[data-t=av-tweak]'); await page.waitForFunction(() => document.documentElement.dataset.avatarFlow === 'tweak'); await tap('[data-t=av-tab-Extras]'); await page.waitForTimeout(150)
+      await shot('extras-cap-' + id)
+      await tap('[data-t=av-opt-acc-beanie]'); await page.waitForTimeout(100); await page.evaluate(() => { document.querySelector('.avf').scrollTop = 0 })
+      await shot('extras-beanie-' + id)
+      await tap('.av-back'); await page.waitForFunction(() => document.documentElement.dataset.avatarFlow === 'got')
+      console.log(`[${tag}] ${id} Extras: cap -> beanie, acc now`, await page.evaluate(() => JSON.stringify({ acc: window.__pdFlow.m.options.acc, accc: window.__pdFlow.m.options.accc })))
     }
     if (tag === '390x844') {
       const png = await page.evaluate(async () => {

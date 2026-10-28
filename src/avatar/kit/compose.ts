@@ -54,7 +54,7 @@ export function slotColours(o: KitOptions): Record<string, string> {
   const sk = pick(SKIN, o.skin), hc = pick(HAIRC, o.hairc), tc = pick(CLOTH, o.topc), bc = pick(CLOTH, o.bottomc), fc = pick(CLOTH, o.shoec)
   const ac = pick(CLOTH, o.accc || (o.acc === 'glasses' ? 'black' : 'butter')), tg = o.tights ? CLOTH[o.tights] : null
   return { ...FIXED, S: sk[0], s: sk[1], r: sk[2], L: sk[3], q: sk[3], H: hc[0], h: hc[1], g: hc[2], T: tc[0], t: tc[1], n: tc[2],
-    B: bc[0], b: bc[1], J: tg ? tg[0] : sk[0], j: tg ? tg[1] : sk[1], F: fc[0], f: fc[1], A: ac[0], a: ac[1] }
+    B: bc[0], b: bc[1], J: tg ? tg[0] : sk[0], j: tg ? tg[1] : sk[1], F: fc[0], f: fc[1], A: ac[0], a: ac[1], O: ac[2] }
 }
 
 /** RGBA pixels (W*H*4) of the composed character. */

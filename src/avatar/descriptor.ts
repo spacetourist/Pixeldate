@@ -15,7 +15,7 @@ export type Descriptor = {
   build: Field<'slim' | 'regular' | 'broad' | null>
   hairLength: Field<'none' | 'short' | 'chin' | 'shoulder' | 'long' | null>
   hairVolume: Field<number | null>
-  colours: { skin: Field<Colour>; hair: Field<Colour>; top: Field<Colour>; bottom: Field<Colour>; legs: Field<Colour>; shoes: Field<Colour> }
+  colours: { skin: Field<Colour>; hair: Field<Colour>; top: Field<Colour>; bottom: Field<Colour>; legs: Field<Colour>; shoes: Field<Colour>; hat: Field<Colour> }
   lowerBody: Field<'trousers' | 'shorts' | 'skirt' | 'dress' | null>
   sleeve: Field<'none' | 'short' | 'long' | null>
   glasses: Field<boolean | null>
@@ -143,7 +143,7 @@ function sample(img: Img, m: Mask, cls: number[], box: Box, er = 1, cap = 5000, 
   }
   return { pts: out, count: idx.length }
 }
-type CF = Field<Colour> & { lab?: [number, number, number] }
+type CF = Field<Colour> & { lab?: [number, number, number]; medL?: number }
 /** One region's colour. `lp` = lightness percentile (0.7 for clothes per SPEC v0.1, median for skin/hair). */
 function colour(img: Img, m: Mask, cls: number[], box: Box, ref: number, vis: number, pal: PaletteName, er = 1, wb: Gains = [1, 1, 1], lp = 0.5): CF {
   const s = sample(img, m, cls, box, er, 5000, wb), d = dominant(s.pts, 3, lp)
@@ -153,6 +153,46 @@ function colour(img: Img, m: Mask, cls: number[], box: Box, ref: number, vis: nu
   // more pixels, one clear dominant colour, tight cluster, visible landmarks, and a snap that isn't a coin-toss -> higher
   const conf = clamp(s.count / ref) * clamp(0.4 + d.share) * clamp(1.2 - d.spread * 4) * clamp(vis) * clamp(0.6 + sn.gap / 10)
   return { value: { raw: dr ? dr.hex : d.hex, measured: d.hex, palette: pal, name: sn.name, hex: sn.hex, dE: sn.dE, chroma: sn.chroma }, confidence: r2(conf), lab: d.lab }
+}
+/* Skin (v0.2). The v0.1 estimate (median of all face+body skin, full grey-world gains) ran dark and grey on faces in
+   shade or under stubble (3535084: fair face -> 'brown'), because shadowed jaw, stubble and neck pixels pulled the
+   median down and a warm scene's gains (brick, sunset) cooled the skin itself. Now:
+   - sample the lit face area only: face-skin pixels in a box from above the eyes to just below the mouth (forehead +
+     cheeks), falling back to all skin in the head crop when that's too small;
+   - soften white balance for skin (sqrt of the scene gains): skin is the thing we least want grey-world to neutralise;
+   - hue/chroma = median after dropping the darkest 35% (shadow, stubble, beard, hair edges) and brightest 3% (specular);
+   - lightness = 66th percentile (upper, lit side) with a mild scene-exposure correction (see below). */
+function skinColour(img: Img, m: Mask, E: { x: number; y: number }, Mo: { x: number; y: number }, hd: number, wide: Box, refN: number, vis: number, wb: Gains, M: Record<string, number>): CF {
+  const g: Gains = [Math.sqrt(wb[0]), Math.sqrt(wb[1]), Math.sqrt(wb[2])]
+  const faceBox: Box = [E.x - hd * 0.5, E.y - hd * 0.55, E.x + hd * 0.5, Mo.y + hd * 0.08]
+  let s = sample(img, m, [CLS.faceSkin], faceBox, 1, 4000, g), src = 1
+  if (s.pts.length / 3 < 30) { s = sample(img, m, [CLS.faceSkin, CLS.bodySkin], wide, 1, 4000, g); src = 2 }
+  const n = s.pts.length / 3
+  if (n < 8) return { value: null, confidence: 0 }
+  const ord = Array.from({ length: n }, (_, i) => i).sort((a, b) => s.pts[a * 3] - s.pts[b * 3])
+  const keep = ord.slice(Math.floor(n * 0.35), Math.max(Math.floor(n * 0.35) + 1, Math.ceil(n * 0.97)))
+  const q = (a: number[], f: number) => a[Math.min(a.length - 1, Math.floor(a.length * f))]
+  const As = keep.map(i => s.pts[i * 3 + 1]).sort((a, b) => a - b), Bs = keep.map(i => s.pts[i * 3 + 2]).sort((a, b) => a - b)
+  // lightness: 66th percentile of all face-skin samples (the lit cheek/forehead), with a gentle exposure correction
+  // against the scene's 90th-percentile lightness (a dim scene lifts a shaded face, a bright studio pulls it back);
+  // factor (0.7 / sceneP90)^0.25 clamped to 0.9..1.1
+  const all = ord.map(i => s.pts[i * 3]), sc = sceneP90(img), ex = Math.min(1.1, Math.max(0.9, (0.7 / sc) ** 0.25))
+  // then a contrast stretch about OKLab L 0.57 (x1.4): photographed skin spans a much narrower lightness range than the
+  // kit ramp (porcelain..ebony), so fair faces read too dark and deep ones too light without it (tuned on the 6 photos)
+  const lab: [number, number, number] = [Math.min(0.98, Math.max(0.1, 0.57 + (q(all, 0.66) * ex - 0.57) * 1.4)), q(As, 0.5), q(Bs, 0.5)]
+  M.sceneP90 = r2(sc); M.skinEx = r2(ex)
+  let sp = 0; for (const i of keep) sp += Math.hypot(s.pts[i * 3 + 1] - lab[1], s.pts[i * 3 + 2] - lab[2])
+  const hex = labHex(...lab), sn = snap(hex, 'skin')
+  const raw = dominant(sample(img, m, [CLS.faceSkin, CLS.bodySkin], wide, 1, 5000).pts, 3, 0.5)
+  M.skinSrc = src; M.skinN = n
+  const conf = clamp(s.count / (src === 1 ? refN * 0.3 : refN)) * clamp(1.2 - (sp / keep.length) * 12) * clamp(vis) * clamp(0.6 + sn.gap / 10)
+  return { value: { raw: raw ? raw.hex : hex, measured: hex, palette: 'skin', name: sn.name, hex: sn.hex, dE: sn.dE, chroma: sn.chroma }, confidence: r2(conf), lab, medL: s.pts[ord[Math.floor(n / 2)] * 3] }
+}
+/** 90th-percentile OKLab lightness of the whole frame (subsampled ~4k px), an exposure reference. */
+function sceneP90(img: Img) {
+  const step = Math.max(1, Math.floor(Math.sqrt(img.w * img.h / 4000))), L: number[] = []
+  for (let y = 0; y < img.h; y += step) for (let x = 0; x < img.w; x += step) { const i = (y * img.w + x) * 4; L.push(toLab(img.data[i], img.data[i + 1], img.data[i + 2])[0]) }
+  L.sort((a, b) => a - b); return L[Math.floor(L.length * 0.9)] ?? 0.7
 }
 /** Class histogram inside an image-px box of a mask. */
 function hist(m: Mask, box: Box) {
@@ -226,7 +266,7 @@ export function describe(img: Img, lm: Lm[], world: Lm[] | undefined, body: Mask
   // ---- colours (v0.1: grey-world balanced, clothes lightness at p70, chroma-gated black) ----
   const wb = greyWorld(img, [body.x0, body.y0, body.x0 + body.w, body.y0 + body.h])
   M.wbR = r3(wb[0]); M.wbG = r3(wb[1]); M.wbB = r3(wb[2])
-  const skin = colour(img, head, [CLS.faceSkin, CLS.bodySkin], [S.x - wide * 1.5, 0, S.x + wide * 1.5, S.y + T * 0.6], ref(0.03), vis(0), 'skin', 1, wb)
+  const skin = skinColour(img, head, E, avg(9, 10), headD, [S.x - wide * 1.5, 0, S.x + wide * 1.5, S.y + T * 0.6], ref(0.03), vis(0), wb, M)
   const hair = colour(img, head, [CLS.hair], [S.x - wide * 1.5, 0, S.x + wide * 1.5, H.y], ref(0.03), vis(0), 'hair', 1, wb)
   const top = colour(img, body, [CLS.clothes], [xL - wide * 0.6, S.y - T * 0.12, xR + wide * 0.6, H.y - T * 0.05], ref(0.25), vis(11, 12, 23, 24), 'cloth', 2, wb, 0.7)
   const botEnd = hem >= 1.9 ? A.y - T * 0.08 : Math.max(H.y + T * 0.2, (hem <= 1 ? H.y + (kneeY - H.y) * hem : kneeY + (A.y - kneeY) * (hem - 1)) - T * 0.04)
@@ -235,7 +275,9 @@ export function describe(img: Img, lm: Lm[], world: Lm[] | undefined, body: Mask
   const shin: Box = [Math.min(P[25].x, P[26].x, P[27].x, P[28].x) - T * 0.12, Math.max(botEnd, kneeY), Math.max(P[25].x, P[26].x, P[27].x, P[28].x) + T * 0.12, A.y - T * 0.04]
   const sh = hist(body, shin), legSkin = sh.h[CLS.bodySkin], legCloth = sh.h[CLS.clothes]
   const legs: CF = hem >= 1.9 && legCloth >= legSkin
-    ? (() => { const c = colour(img, body, [CLS.clothes], shin, ref(0.05), vis(25, 26, 27, 28), 'cloth', 1, wb, 0.7); notes.push('legs covered to the ankle: legs colour = trousers/tights fabric'); return c })()
+    // v0.2: covered to the ankle means the shin IS the bottom garment, so reuse its colour; sampling the shin alone
+    // read shiny black leggings as burgundy (26263222: skin-warm sheen on dark fabric)
+    ? (() => { notes.push('legs covered to the ankle: legs colour = trousers/leggings fabric (bottom colour)'); return bottom })()
     : colour(img, body, [CLS.bodySkin], shin, ref(0.03), vis(25, 26, 27, 28), 'skin', 1, wb)
   const feet = [[27, 29, 31], [28, 30, 32]].map(f => {
     const xs = f.map(k => P[k].x), ys = f.map(k => P[k].y)
@@ -312,6 +354,7 @@ export function describe(img: Img, lm: Lm[], world: Lm[] | undefined, body: Mask
     if (turned > 0.4) notes.push('body turned: build less reliable')
   }
 
+  let hat: CF = { value: null, confidence: 0 }
   // ---- hair length + volume (SPEC: from the hair mask below the ears and its width) ----
   let hairLength: Descriptor['hairLength'] = { value: null, confidence: 0 }, hairVolume: Descriptor['hairVolume'] = { value: null, confidence: 0 }
   {
@@ -327,6 +370,18 @@ export function describe(img: Img, lm: Lm[], world: Lm[] | undefined, body: Mask
     const covered = (above[CLS.others] + above[CLS.clothes]) > above[CLS.hair]
     const earW = Math.max(Math.abs(P[7].x - P[8].x), sW * 0.45)
     M.hairArea = r2(area); M.hatAbove = covered ? 1 : 0
+    // v0.2 hat colour: person pixels in the band just above the head (the hair mask often swallows the hat, so hair,
+    // cloth and 'others' all count), snapped to cloth. No butter default: low confidence falls back to the hair colour.
+    if (covered) {
+      const hb: Box = [E.x - headD * 0.6, E.y - headD * 1.3, E.x + headD * 0.6, E.y - headD * 0.35]
+      const hc = colour(img, head, [CLS.hair, CLS.clothes, CLS.others], hb, ref(0.006), vis(0), 'cloth', 1, wb, 0.5)
+      if (hc.value && hc.confidence >= 0.35) { hat = hc; M.hatSrc = 1 }
+      else if (hair.value) {
+        const sn = snap(hair.value.measured, 'cloth')
+        hat = { value: { ...hair.value, palette: 'cloth', name: sn.name, hex: sn.hex, dE: sn.dE, chroma: sn.chroma }, confidence: r2(Math.min(hair.confidence, 0.45)) }
+        M.hatSrc = 2; notes.push('hat colour: low confidence above the head, using the hair colour')
+      }
+    }
     if (area < 0.06 && !covered) { hairLength = { value: 'none', confidence: r2(0.5 * vis(0)) }; hairVolume = { value: 0, confidence: r2(0.5 * vis(0)) } }
     else if (area < 0.06) notes.push('hair hidden under a hat/hood: length + volume unknown')
     else {
@@ -354,7 +409,7 @@ export function describe(img: Img, lm: Lm[], world: Lm[] | undefined, body: Mask
     const hh = hist(head, box)
     let dark = 0, tot = 0
     if (skin.lab) for (let y = Math.max(0, Math.floor(box[1])); y < Math.min(img.h, Math.ceil(box[3])); y++) for (let x = Math.max(0, Math.floor(box[0])); x < Math.min(img.w, Math.ceil(box[2])); x++) {
-      const i = (y * img.w + x) * 4; tot++; if (toLab(img.data[i], img.data[i + 1], img.data[i + 2])[0] < skin.lab[0] * 0.55) dark++
+      const i = (y * img.w + x) * 4; tot++; if (toLab(img.data[i], img.data[i + 1], img.data[i + 2])[0] < (skin.medL ?? skin.lab[0]) * 0.55) dark++   // v0.1 reference (median), so the glasses test is unchanged
     }
     const of = hh.all ? hh.h[CLS.others] / hh.all : 0, df = tot ? dark / tot : 0, ff = hh.all ? hh.h[CLS.faceSkin] / hh.all : 0
     const facing = vis(2, 5) * clamp(eyeW / (headD * 0.35))
@@ -370,7 +425,7 @@ export function describe(img: Img, lm: Lm[], world: Lm[] | undefined, body: Mask
   const out = (f: CF): Field<Colour> => ({ value: f.value, confidence: f.confidence })
   return {
     v: 1, build, hairLength, hairVolume,
-    colours: { skin: out(skin), hair: out(hair), top: out(top), bottom: out(lowerBody.value === 'dress' ? top : bottom), legs: out(legs), shoes: out(shoes) },
+    colours: { skin: out(skin), hair: out(hair), top: out(top), bottom: out(lowerBody.value === 'dress' ? top : bottom), legs: out(legs), shoes: out(shoes), hat: out(hat) },
     lowerBody, sleeve, glasses, notes, metrics: M,
   }
 }

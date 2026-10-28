@@ -33,7 +33,7 @@ export function mapDescriptor(d: Descriptor): Mapped {
   // bare-legged garments: a legs colour that snapped to cloth (not skin) means tights/leggings
   const legs = C.legs.value, tights = (dress || lower === 'skirt' || lower === 'shorts') && legs?.palette === 'cloth' ? legs.name : null
   const hat = d.metrics.hatAbove === 1
-  const acc = d.glasses.value ? ((d.metrics.eyeDark ?? 0) > 0.6 ? 'shades' : 'glasses') : hat ? 'beanie' : 'none'
+  const acc = d.glasses.value ? ((d.metrics.eyeDark ?? 0) > 0.6 ? 'shades' : 'glasses') : hat ? 'cap' : 'none'   // v0.2: a detected hat defaults to cap; Extras offers cap + beanie
   const choices = hairChoices(d), best = d.hairLength.value === 'none' && !hat ? 'bald' : choices[0]
   const check: Mapped['check'] = {}
   const low = (c: number) => c < 0.5
@@ -47,7 +47,8 @@ export function mapDescriptor(d: Descriptor): Mapped {
   return {
     options: { v: 1, build: null, hair: null, top, bottom, shoes: 'trainers', beard: 'none', acc, face: 'a',
       skin: name('skin', NEUTRAL.skin), hairc: name('hair', NEUTRAL.hairc), topc: name('top', NEUTRAL.topc), bottomc: dress ? name('top', NEUTRAL.topc) : bottomc,
-      shoec: name('shoes', NEUTRAL.shoec), tights },
+      shoec: name('shoes', NEUTRAL.shoec), tights,
+      ...(acc === 'cap' && C.hat?.value ? { accc: C.hat.value.name } : {}) },
     hairChoices: choices, bestHair: best, check,
   }
 }

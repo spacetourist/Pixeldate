@@ -36,4 +36,6 @@ function Root() {
   return <Signup onDone={(p, photo) => { void saveProfile(p, photo); setDone({ p, photo }) }} />
 }
 const render = () => createRoot(document.getElementById('root')!).render(<Root />)
-if (boot) boot.then(render, render); else render()
+// pixel-avatar spike: ?avatar=debug swaps in the detection debug view (its own lazy chunk; MediaPipe loads only there)
+if (/[?&]avatar=debug/.test(location.search)) void import('./avatar/debug').then(m => m.mount(document.getElementById('root')!))
+else if (boot) boot.then(render, render); else render()

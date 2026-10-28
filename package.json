@@ -11,6 +11,7 @@
     "refine-data": "python3 tools/refine-data.py"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.2.0",
     "peerjs": "^1.5.5",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"

@@ -269,6 +269,15 @@ export function describe(img: Img, lm: Lm[], world: Lm[] | undefined, body: Mask
   const skin = skinColour(img, head, E, avg(9, 10), headD, [S.x - wide * 1.5, 0, S.x + wide * 1.5, S.y + T * 0.6], ref(0.03), vis(0), wb, M)
   const hair = colour(img, head, [CLS.hair], [S.x - wide * 1.5, 0, S.x + wide * 1.5, H.y], ref(0.03), vis(0), 'hair', 1, wb)
   const top = colour(img, body, [CLS.clothes], [xL - wide * 0.6, S.y - T * 0.12, xR + wide * 0.6, H.y - T * 0.05], ref(0.25), vis(11, 12, 23, 24), 'cloth', 2, wb, 0.7)
+  // v0.3 open front: share of much-lighter person pixels in a narrow centre strip of the lower torso (chest..belt).
+  // An open jacket over a tee shows the tee all the way down; a buttoned suit only shows the shirt in the upper V.
+  if (top.lab) {
+    const cx = (S.x + H.x) / 2, hw = Math.max(2, sW * 0.1)
+    const st = sample(img, body, [CLS.clothes], [cx - hw, S.y + T * 0.45, cx + hw, H.y - T * 0.08], 1, 3000, wb)
+    let lit = 0; const n = st.pts.length / 3
+    for (let i = 0; i < n; i++) if (st.pts[i * 3] > top.lab[0] + 0.25) lit++
+    M.openFront = n >= 12 ? r2(lit / n) : -1
+  }
   const botEnd = hem >= 1.9 ? A.y - T * 0.08 : Math.max(H.y + T * 0.2, (hem <= 1 ? H.y + (kneeY - H.y) * hem : kneeY + (A.y - kneeY) * (hem - 1)) - T * 0.04)
   const bottom = colour(img, body, [CLS.clothes], [xL - wide * 0.4, H.y + T * 0.08, xR + wide * 0.4, botEnd], ref(0.2), vis(23, 24, 25, 26), 'cloth', 2, wb, 0.7)
   // legs (SPEC: bare = skin colour, or tights in a cloth colour): lower legs below the hem, above the ankles

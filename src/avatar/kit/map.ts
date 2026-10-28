@@ -13,6 +13,7 @@ const BY_LENGTH: Record<string, string[]> = {
   none: ['bald', 'buzz'], short: ['buzz', 'crop', 'quiff', 'sidepart', 'curly'], chin: ['bob', 'curly', 'crop'],
   shoulder: ['long', 'wavy', 'bob', 'ponytail'], long: ['long', 'wavy', 'ponytail', 'bun'],
 }
+const DARK_BLUE = new Set(['navy', 'dark-denim']), BLUE = new Set(['navy', 'dark-denim', 'denim'])
 const VOLUMINOUS = ['afro', 'curly', 'wavy']
 
 /** 4 hairstyles for the detected length (high volume ranks afro/curly/wavy first); all 12 when length is unknown. */
@@ -29,7 +30,14 @@ export function mapDescriptor(d: Descriptor): Mapped {
   const lower = d.lowerBody.value, dress = lower === 'dress'
   const top = dress ? 'dress' : d.sleeve.value === 'none' ? 'tank' : d.sleeve.value === 'short' ? 'tee' : d.sleeve.value === 'long' ? 'longsleeve' : 'tee'
   const bottomc = name('bottom', NEUTRAL.bottomc)
-  const bottom = lower === 'shorts' ? 'shorts' : lower === 'skirt' ? 'skirt' : /denim/.test(bottomc) ? 'jeans' : 'trousers'
+  // v0.3 jeans vs trousers is an outfit call, not a colour-name call. Navy and dark-denim are one dark-blue family.
+  // A suit = long-sleeve top + bottom both in that family + a closed front (no much-lighter layer showing down the
+  // centre of the lower torso, metrics.openFront < 0.5) -> trousers. Any other blue bottom (navy, dark-denim, denim)
+  // -> jeans; everything else -> trousers. The open-front check is what separates a navy suit from a denim jacket
+  // worn open over a tee with jeans, which also snap navy/navy.
+  const topc0 = name('top', NEUTRAL.topc), open = (d.metrics?.openFront ?? -1) >= 0.5
+  const suit = top === 'longsleeve' && DARK_BLUE.has(topc0) && DARK_BLUE.has(bottomc) && !open
+  const bottom = lower === 'shorts' ? 'shorts' : lower === 'skirt' ? 'skirt' : BLUE.has(bottomc) && !suit ? 'jeans' : 'trousers'
   // bare-legged garments: a legs colour that snapped to cloth (not skin) means tights/leggings
   const legs = C.legs.value, tights = (dress || lower === 'skirt' || lower === 'shorts') && legs?.palette === 'cloth' ? legs.name : null
   const hat = d.metrics.hatAbove === 1
@@ -54,7 +62,9 @@ export function mapDescriptor(d: Descriptor): Mapped {
 }
 
 /** Preview needs a full set: until the user picks, build shows 'regular' and hair the best match (never saved like that). */
-export const preview = (o: Mapped['options'], bestHair: string): KitOptions => ({ ...o, build: o.build ?? 'regular', hair: o.hair ?? bestHair })
+/** Before the two taps the preview shows a regular build with the short crop (in the detected hair colour); the BEST
+    MATCH label stays on the best-match tile. */
+export const preview = (o: Mapped['options']): KitOptions => ({ ...o, build: o.build ?? 'regular', hair: o.hair ?? 'crop' })
 
 const KEY = 'pd.avatar'
 export function save(o: KitOptions) { const s = JSON.stringify({ ...o, v: 1 }); localStorage.setItem(KEY, s); return s }

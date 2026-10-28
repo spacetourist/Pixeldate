@@ -93,7 +93,7 @@ function Rows({ o, check, onRow }: { o: KitOptions; check: Mapped['check']; onRo
 }
 
 function Got({ atlas, res, photo, m, setM, onTweak, onDone, onBack }: { atlas: Atlas | null; res: Extract<Result, { ok: true }>; photo: string; m: Mapped; setM: (m: Mapped) => void; onTweak: (t?: Tab) => void; onDone: () => void; onBack: () => void }) {
-  const b = useMemo(() => boxes(res), [res]), o = preview(m.options, m.bestHair)
+  const b = useMemo(() => boxes(res), [res]), o = preview(m.options)
   const set = (k: 'build' | 'hair', v: string) => setM({ ...m, options: { ...m.options, [k]: v } })
   return <>
     <Top onBack={onBack} />
@@ -181,11 +181,11 @@ function Flow() {
     finally { setBusy('') }
   }
   const hand = () => { setM(null); setRes(null); setO(NEUTRAL); setTab('Body'); setFrom('upload'); setScreen('tweak') }
-  const tweak = (t: Tab = 'Body') => { setO(preview(m!.options, m!.bestHair)); setTab(t); setFrom('got'); setScreen('tweak') }
+  const tweak = (t: Tab = 'Body') => { setO(preview(m!.options)); setTab(t); setFrom('got'); setScreen('tweak') }
   const finish = (x: KitOptions) => { setSaved(save(x)); setO(x); setScreen('done') }
   return <div className="avf"><div className="av-ph">
     {screen === 'upload' && <Upload onPhoto={onPhoto} onHand={hand} progress={progress} busy={busy} error={error} />}
-    {screen === 'got' && res && m && <Got atlas={atlas} res={res} photo={photo} m={m} setM={setM} onTweak={tweak} onDone={() => finish(preview(m.options, m.bestHair))} onBack={() => setScreen('upload')} />}
+    {screen === 'got' && res && m && <Got atlas={atlas} res={res} photo={photo} m={m} setM={setM} onTweak={tweak} onDone={() => finish(preview(m.options))} onBack={() => setScreen('upload')} />}
     {screen === 'tweak' && <Tweak atlas={atlas} o={o} setO={setO} m={m} tab={tab} setTab={setTab} onDone={() => finish(o)} onBack={() => setScreen(from)} />}
     {screen === 'done' && <><Top onBack={() => setScreen('tweak')} /><h1 className="av-t">That's <b>you</b></h1>
       <p className="av-p">Saved on this phone as {new Blob([saved]).size} bytes of options. No photo is kept.</p>

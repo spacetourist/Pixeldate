@@ -19,7 +19,7 @@
 .av-cta.foot{margin-top:16px}
 .av-btn{height:56px;border:3px solid #05020F;box-shadow:0 5px 0 #05020F;display:grid;place-items:center;font:800 17px var(--font-ui);background:var(--sec);color:var(--text,#FFF6EC);cursor:pointer;width:100%;position:relative}
 .av-btn.y{background:#FFD84D;color:#05020F}
-.av-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:0 2px 0 #05020F}
+.av-btn:disabled,.av-btn.y:disabled{background:#281D52;color:#A49CC2;cursor:not-allowed}
 .av-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .av-link{background:none;border:0;color:#8DF2DA;font:700 15px var(--font-ui);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px;align-self:center}
 .av-load{margin:0 20px;padding:14px;background:var(--panel);border:3px solid #05020F}

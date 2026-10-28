@@ -7,7 +7,7 @@ import { readdirSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 const ORIGIN = 'http://localhost:4173', APP = ORIGIN + '/Pixeldate/app/'
 const DIR = process.env.PHOTOS || '/workspace/pixeldate-avatar-testphotos'
-const OUT = process.env.OUT || new URL('../shots/avatar-v02/', import.meta.url).pathname
+const OUT = process.env.OUT || new URL('../shots/avatar-v03/', import.meta.url).pathname
 const GD = process.env.KIT_DIR || '/workspace/design/pixeldate/pixel-avatar'
 mkdirSync(OUT, { recursive: true })
 const photos = readdirSync(DIR).filter(f => /\.(jpe?g|png|webp)$/i.test(f)).sort()
@@ -117,9 +117,15 @@ async function flowShots(vp, tag) {
     if (i === 0) {
       const st = await page.evaluate(() => ({ dis: document.querySelector('[data-t=av-thatsme]').disabled, sel: document.querySelectorAll('.av-tile.sel').length }))
       console.log(`[${tag}] Got you! before picks: That's me disabled=${st.dis}, preselected tiles=${st.sel}`)
+      { const bst = await page.evaluate(() => { const b = document.querySelector('[data-t=av-thatsme]'), c = getComputedStyle(b); return { dis: b.disabled, bg: c.backgroundColor, fg: c.color, opacity: c.opacity, best: document.querySelector('.av-tile b')?.closest('.av-tile')?.dataset.t ?? null, hair: window.__pdFlow.m.bestHair } })
+      console.log(`[${tag}] That's me before-pick:`, JSON.stringify(bst))
+      await page.screenshot({ path: join(OUT, `button-before-pick-${tag}.png`) }) }
       await tap('[data-t=av-build-slim]'); await tap('.av-tiles:not(.three) .av-tile >> nth=0'); await page.waitForTimeout(100)
       await page.evaluate(() => { document.querySelector('.avf').scrollTop = 0 })
       await shot('got-you-picked')
+      { const bst = await page.evaluate(() => { const b = document.querySelector('[data-t=av-thatsme]'), c = getComputedStyle(b); return { dis: b.disabled, bg: c.backgroundColor, fg: c.color, opacity: c.opacity, best: document.querySelector('.av-tile b')?.closest('.av-tile')?.dataset.t ?? null, hair: window.__pdFlow.m.bestHair } })
+      console.log(`[${tag}] That's me after-pick:`, JSON.stringify(bst))
+      await page.screenshot({ path: join(OUT, `button-after-pick-${tag}.png`) }) }
       await tap('[data-t=av-tweak]'); await page.waitForFunction(() => document.documentElement.dataset.avatarFlow === 'tweak'); await tap('[data-t=av-tab-Hair]'); await page.waitForTimeout(150)
       await shot('tweak')
       await tap('[data-t=av-tab-Top]'); await page.waitForTimeout(100); await shot('tweak-top')
@@ -143,7 +149,7 @@ async function flowShots(vp, tag) {
         const F = window.__pdFlow, K = window.__pdKit, atlas = await K.loadAtlas(), img = document.querySelector('.av-photo img')
         const H = 512, pw = Math.round(img.naturalWidth * H / img.naturalHeight), c = document.createElement('canvas'); c.width = pw + 24 * 16 + 48; c.height = H + 40
         const x = c.getContext('2d'); x.fillStyle = '#0C0722'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, pw, H)
-        const o = { ...F.m.options, build: F.m.options.build ?? 'regular', hair: F.m.options.hair ?? F.m.bestHair }
+        const o = { ...F.m.options, build: F.m.options.build ?? 'regular', hair: F.m.options.hair ?? 'crop' }
         const t = document.createElement('canvas'); t.width = 24; t.height = 32; t.getContext('2d').putImageData(new ImageData(K.composeRGBA(atlas, o), 24, 32), 0, 0)
         x.imageSmoothingEnabled = false; x.drawImage(t, pw + 24, 0, 24 * 16, 32 * 16)
         x.fillStyle = '#A49CC2'; x.font = '13px sans-serif'

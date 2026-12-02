@@ -2,8 +2,8 @@
    GD's café art is the background; the hand-written grid in world/shared/map.ts says what is blocked. Everything is in
    the café's native 16 px grid, scaled by an INTEGER factor k in device pixels with nearest sampling, so every art pixel
    is exactly k×k screen pixels. */
-import { MAP, W, H, TILE, at, TABLES, isPianoSeat, CUR } from '../../world/shared/map.ts'
-import { paintBoard } from './board-art.ts'
+import { MAP, W, H, TILE, at, TABLES, isPianoSeat, isBoardSeat, CUR } from '../../world/shared/map.ts'
+import { BOARD_FLOOR, BOARD_CHAIR_N, BOARD_CHAIR_S, BOARD_PLAQUE, BOARD_SEAT_N, BOARD_SEAT_S, boardZ } from './board-art.ts'
 import { PIANO_PX, PIECE, NOTE, noteEveryMs } from '../../world/shared/piano.ts'
 import { SOFAS, seatOf, seatPx } from '../../world/shared/sofa.ts'
 import { DUET, DUET_PX, partAt, type Part } from '../../world/shared/duet.ts'
@@ -72,7 +72,7 @@ const LOUNGE_PIECES: [number, number, number, number][] = [
   [276, 186, 112, 72], // four up
   [148, 268, 164, 96], // sweet twenty, heart and sign
   [500, 108, 100, 80], // trails cabinet
-  [416, 300, 72, 56], // board games placeholder, painted over the open brick
+  [390, 200, 64, 62], // board games table, chairs and plaque
 ]
 /** Renderer choice; ?gl=canvas / ?gl=webgpu forces a fallback for testing. */
 const PREF = (['webgl', 'webgpu', 'canvas'] as const).find(x => x === new URLSearchParams(location.search).get('gl')) ?? 'webgl'
@@ -96,7 +96,8 @@ const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const dirOf = (e: Seen): Dir => {
   if (e.f & F_SIT) { const tx = Math.floor(e.x), ty = Math.floor(e.y)  // face the table
     if (isPianoSeat(tx, ty)) return 'up'
-    if (at(tx, ty - 1) === 'B' || at(tx, ty - 1) === 'Y' || at(tx, ty - 1) === 'Q' || at(tx, ty - 1) === 'R') return 'up'
+    if (at(tx, ty - 1) === 'B' || at(tx, ty - 1) === 'Y' || at(tx, ty - 1) === 'Q' || at(tx, ty - 1) === 'R' || at(tx, ty - 1) === 'N') return 'up'
+    if (at(tx, ty + 1) === 'N') return 'down'
     if (at(tx + 1, ty) === 'B' || at(tx + 1, ty) === 'Y' || at(tx + 1, ty) === 'Q' || at(tx + 1, ty) === 'F' || at(tx + 1, ty) === 'N') return 'right'
     if (at(tx - 1, ty) === 'B' || at(tx - 1, ty) === 'Y' || at(tx - 1, ty) === 'Q' || at(tx - 1, ty) === 'F' || at(tx - 1, ty) === 'N') return 'left'
     return at(tx + 1, ty) === 'T' ? 'right' : at(tx - 1, ty) === 'T' ? 'left' : at(tx, ty - 1) === 'T' ? 'up' : 'down' }
@@ -210,13 +211,20 @@ export class Renderer {
     T.goal = tex(paint(['mmmmmmmmmm', 'm........m', 'm........m', 'm........m', 'm........m', 'mmmmmmmmmm'], { m: '#48E5C2' }))
 
     const bg = new Sprite(T.map), glow = new Container(), bj = new Container()
-    // The lounge painting already includes the six furniture sprites. The board-games table is a placeholder
-    // painted on the open brick (paintBoard). Swap that canvas for the designer's PNG, same origin and size.
+    // The lounge painting already includes the six furniture sprites. The board-games table is a separate
+    // set of layers (north chair, table, south chair, plaque) so a sitter sorts between them.
     if (CUR === 'games') {
-      const wood = tex(paintBoard())
-      for (const t of TABLES) if (t.kind === 'board') {
-        const sp = new Sprite(wood); sp.position.set(t.x * TILE, t.y * TILE); sp.label = 'board-table'; bj.addChild(sp)
+      const [wood, north, south, sign] = await Promise.all([
+        load('lounge/board-games/furniture-board-games.png'), load('lounge/board-games/chair-north.png'),
+        load('lounge/board-games/chair-south.png'), load('lounge/board-games/plaque-board-games.png'),
+      ])
+      const put = (c: HTMLCanvasElement, x: number, y: number, z: number, label: string) => {
+        const sp = new Sprite(tex(c)); sp.position.set(x, y); sp.zIndex = z; sp.label = label; this.people.addChild(sp)
       }
+      put(north, BOARD_FLOOR.x + BOARD_CHAIR_N.dx, BOARD_FLOOR.y + BOARD_CHAIR_N.dy, boardZ(16, 0), 'board-chair-n')
+      put(wood, BOARD_FLOOR.x, BOARD_FLOOR.y, boardZ(36, 2), 'board-table')
+      put(south, BOARD_FLOOR.x + BOARD_CHAIR_S.dx, BOARD_FLOOR.y + BOARD_CHAIR_S.dy, boardZ(48, 3), 'board-chair-s')
+      put(sign, BOARD_FLOOR.x + BOARD_PLAQUE.dx, BOARD_FLOOR.y + BOARD_PLAQUE.dy, boardZ(60, 4), 'board-plaque')
     }
     // GD's open archway over the door tiles (ARCH), plaque on its lintel; a strip of the wall top above the map behind it
     const plaque = new Container(), doors: number[][] = []; for (let y = 0; y < MAP.rows.length; y++) for (let x = 0; x < MAP.rows[y].length; x++) if (MAP.rows[y][x] === 'D') doors.push([x, y])
@@ -352,7 +360,14 @@ export class Renderer {
       else if (onSofa) { const st = seatOf(e.x, e.y)!; [sx, sy] = seatPx(st[0], st[1]); fx = sx + 12; fy = sy + 32; seatZ = sofaZ(SOFAS[st[0]].y, 1 + st[1])
         // the legs layer, same offset as the body, over the sofa front
         x.legs.texture = this.sprite(e.id, pav, 'down', 'sofaLegs').t; x.legs.position.set(sx, sy); x.legs.zIndex = sofaZ(SOFAS[st[0]].y, 5 + st[1]) }
-      else if (sit && (d === 'right' || d === 'left')) {
+      else if (sit && isBoardSeat(Math.floor(e.x), Math.floor(e.y))) {
+        // North chair faces down the screen (in front of the chair, behind the table). South faces up
+        // (in front of the table, behind the chair back).
+        const south = d === 'up'
+        const seat = south ? BOARD_SEAT_S : BOARD_SEAT_N
+        fx = seat.x; fy = seat.y; sx = fx - s.ax; sy = fy - s.fy
+        seatZ = south ? boardZ(47, 0) : boardZ(16, 1)
+      } else if (sit && (d === 'right' || d === 'left')) {
         // GD's chair tile is 16x32 with its top on the back-rest row (the seat tile's row - 1); the map art already has the
         // chair and the table, so drawing the sitter over it gives chair, table, sitter (feet tuck under the table)
         const tx = Math.floor(e.x), ty = Math.floor(e.y), [dx, dy] = d === 'right' ? SIT_CHAIR.leftSeat : SIT_CHAIR.rightSeat

@@ -102,8 +102,54 @@ const M = await import('../world/shared/map.ts'); M.useMap('games')
 const seats = M.seatsOf(M.TABLES.find(t => t.kind === 'board'))
 const A = await player('a', PHONE, 'Ada'), B = await player('b', DESK, 'Bea', { iam: 'woman', seek: 'men' })
 ok(await inLounge(A) && await inLounge(B), 'both open in the Games Lounge')
+const placed = await A.evaluate(() => {
+  const kids = window.__world.r.people.children
+  const at = label => { const s = kids.find(c => c.label === label); return s ? { x: s.position.x, y: s.position.y, z: s.zIndex } : null }
+  return { table: at('board-table'), north: at('board-chair-n'), south: at('board-chair-s'), plaque: at('board-plaque') }
+})
+console.log('  placed', JSON.stringify(placed))
+ok(placed.table && placed.table.x === 390 && placed.table.y === 200, 'the table sprite is at art px (390, 200)')
+ok(placed.north && placed.north.x === 412 && placed.north.y === 201 && placed.south && placed.south.x === 413 && placed.south.y === 232, 'chairs sit on the README offsets')
+ok(placed.plaque && placed.plaque.x === 398 && placed.plaque.y === 253, 'the plaque hangs below the south chair')
+ok(placed.north.z < placed.table.z && placed.table.z < placed.south.z && placed.south.z < placed.plaque.z, 'north chair, table, south chair, plaque sort front to back')
+ok(await walkTo(A, 24, 12), 'Ada stands beside the board table')
+await shot(A, 'lounge-board-phone')
+await shot(B, 'lounge-board-desk')
 ok(await sitDown(A, seats[0][0], seats[0][1]), `Ada sits at the board (${seats[0]})`)
+const depthOf = () => A.evaluate(() => {
+  const r = window.__world.r
+  const z = label => r.people.children.find(c => c.label === label)?.zIndex ?? -1
+  const people = [...r.ents.values()].filter(e => e.sit).map(e => e.root.zIndex).sort((a, b) => a - b)
+  return { chairN: z('board-chair-n'), table: z('board-table'), chairS: z('board-chair-s'), people }
+})
+const north = await until(async () => { const d = await depthOf(); return d.people.length === 1 && d.people[0] > d.chairN && d.people[0] < d.table ? d : null }, 3000)
+console.log('  depth north', JSON.stringify(north))
+ok(!!north, 'the north sitter draws behind the table')
+ok(await until(() => A.$('[data-t=g-bd]'), 8000), 'sitting opens the board')
+const hideBoard = show => A.evaluate(show => {
+  let s = document.getElementById('seat-shot')
+  if (!show) { if (!s) { s = document.createElement('style'); s.id = 'seat-shot'; document.head.append(s) } s.textContent = '[data-t=g-bd]{visibility:hidden !important}' }
+  else s?.remove()
+}, show)
+const tableClip = () => A.evaluate(() => {
+  const c = document.querySelector('[data-t=w-canvas]').getBoundingClientRect()
+  const r = window.__world.r
+  const css = (ax, ay) => { const [x, y] = r.toCss(ax / 16, ay / 16); return [c.left + x, c.top + y] }
+  const [x0, y0] = css(360, 150), [x1, y1] = css(480, 280)
+  const x = Math.max(0, Math.floor(x0)), y = Math.max(0, Math.floor(y0))
+  return { x, y, width: Math.max(1, Math.min(innerWidth - x, Math.ceil(x1) - x)), height: Math.max(1, Math.min(innerHeight - y, Math.ceil(y1) - y)) }
+})
+await hideBoard(false)
+await sleep(500)
+const clip = await tableClip()
+await A.screenshot({ path: `${OUT}lounge-board-seat-phone.png`, clip })
+console.log('  📷', `${OUT}lounge-board-seat-phone.png`, JSON.stringify(clip))
+await hideBoard(true)
 ok(await sitDown(B, seats[1][0], seats[1][1]), `Bea sits opposite (${seats[1]})`)
+await front(A)
+const both = await until(async () => { const d = await depthOf(); return d.people.length === 2 && d.people[0] < d.table && d.people[1] > d.table && d.people[1] < d.chairS ? d : null }, 3000)
+console.log('  depth both', JSON.stringify(both))
+ok(!!both, 'the south sitter draws in front of the table and behind the chair')
 for (const p of [A, B]) ok(await until(() => p.$('[data-t=g-bd]'), 8000), p.tag + ' sees the board table')
 for (const p of [A, B]) {
   await press(p, '[data-t=bd-game-chess]'); await press(p, '[data-t=bd-clock-off]')

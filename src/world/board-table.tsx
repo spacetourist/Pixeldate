@@ -1,5 +1,5 @@
 /* Full-screen chess or draughts. Loaded only when someone sits at the board-games table.
-   Pieces and the frame are the designer's SVGs (src/world/art/board). The floor table stays paintBoard(). */
+   Pieces and the frame are the designer's SVGs (src/world/art/board). The floor table is art/lounge/board-games. */
 import { useEffect, useState } from 'react'
 import './bj-table.css'
 import './board-table.css'

@@ -1,5 +1,5 @@
 /* Board games fullscreen. The frame and pieces are the designer's SVGs.
-   Swap: the urls under art/board. The shell is bj-table.css. The floor table is still paintBoard(). */
+   Swap: the urls under art/board. The shell is bj-table.css. The floor table is art/lounge/board-games. */
 .bd-screen.bj-screen { background: #140e08 }
 .bd-screen .bd-felt { --bd: min(100cqi, calc(100cqb - 2.6rem)); container-type: size; background: #1a120c; border: 0; border-radius: 8px; align-items: center; justify-content: center; overflow: hidden }
 .bd-pick { display: grid; gap: 10px; justify-items: center; padding: 8px }

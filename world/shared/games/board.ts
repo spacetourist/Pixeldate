@@ -231,6 +231,19 @@ export const Board: Game<BdS, BdV> & {
       if (s.ps.length === 2 && s.ps.every(x => x.pick && x.clock)) begin(s, now)
       return ''
     }
+    if (act.a === 'place') {
+      // Dev-only layout hook so the browser test can show a crowned draughts piece. Off unless WORLD_RIG=1.
+      if (process.env.WORLD_RIG !== '1' || s.phase !== 'play' || s.kind !== 'draughts') return 'bad'
+      const raw = typeof act.w === 'string' ? act.w : ''
+      if (raw.length !== 64) return 'bad'
+      const board = emptyBoard()
+      for (let i = 0; i < 64; i++) {
+        const ch = raw[i], cell: Cell = ch === 'r' ? 1 : ch === 'R' ? 2 : ch === 'b' ? -1 : ch === 'B' ? -2 : 0
+        board[Math.floor(i / 8)][i % 8] = cell
+      }
+      s.board = board; s.chain = ''; s.turn = 'w'; s.seq++; s.last = { k: 'move', who, at: now }
+      return ''
+    }
     if (s.phase !== 'play') return 'mode'
     if (p.color !== s.turn) return 'not-your-turn'
     if (act.a === 'resign') { lose(s, who, now, 'resign'); return '' }

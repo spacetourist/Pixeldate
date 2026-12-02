@@ -1,6 +1,6 @@
 // Board games: sit, pick chess, a few moves, resign, and the phone split (stage most of the screen, chat dock, Start call).
 import puppeteer from 'puppeteer-core'
-process.env.WORLD_PORT = '18779'; process.env.WORLD_URL = 'ws://127.0.0.1:18779'; process.env.WORLD_STALE_MS = '3000'
+process.env.WORLD_PORT = '18779'; process.env.WORLD_URL = 'ws://127.0.0.1:18779'; process.env.WORLD_STALE_MS = '3000'; process.env.WORLD_RIG = '1'
 await import('../world/dev/server.ts')
 const { sleep } = await import('../world/test/lib.mjs')
 const APP = process.env.URL || 'http://127.0.0.1:4173/Pixeldate/app/'
@@ -111,16 +111,19 @@ for (const p of [A, B]) {
   await press(p, '[data-t=bd-ready]')
 }
 ok(await until(async () => (await attr(A, '[data-t=g-bd]', 'data-phase')) === 'play' && (await attr(B, '[data-t=g-bd]', 'data-phase')) === 'play', 6000), 'both picked chess, no clock')
+const pcs = await A.$$eval('[data-t=bd-pc]', els => els.map(e => ({ tag: e.tagName, piece: e.getAttribute('data-piece') || '', text: (e.textContent || '').trim() })))
+ok(pcs.length === 32 && pcs.every(p => p.tag === 'IMG' && /^(w|b)[KQRBNP]$/.test(p.piece) && p.text === ''), 'chess pieces are images, not letters (' + pcs.length + ')')
 const white = (await attr(A, '[data-t=bd-board]', 'data-flip')) === '0' ? A : B
 const black = white === A ? B : A
 ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 3000), 'white to move')
+await shot(white.tag === 'a' ? white : A, 'chess-phone-start')
+await shot(B, 'chess-desk')
 ok(await move(white, 'e2', 'e4'), 'white plays e2-e4 (dot, then the square)')
 ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'black to move')
 ok(await move(black, 'e7', 'e5'), 'black plays e7-e5')
 ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'white to move again')
 const last = await white.$eval('[data-sq="e5"]', e => e.className).catch(() => '')
 ok(last.includes('last'), 'the last move is highlighted')
-
 const phone = await layoutOf(A), desk = await layoutOf(B)
 console.log('  phone', JSON.stringify(phone)); console.log('  desk', JSON.stringify(desk))
 ok(phone.layout === 'phone' && phone.felt && phone.felt.h / phone.vh >= 0.75, `phone stage is most of the screen (${phone.felt?.h} / ${phone.vh})`)
@@ -134,6 +137,31 @@ console.log('  cells phone', phoneSq ? `${phoneSq[0].w.toFixed(1)}²` : 'uneven'
 ok(!!phoneSq, 'every phone cell is square within 1px')
 ok(!!deskSq, 'every desktop cell is square within 1px')
 await shot(A, 'board-phone'); await shot(B, 'board-desk')
+// back out of this game before the check line, which needs the pawns unmoved
+await press(white, '[data-t=bd-resign]')
+ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-phase')) === 'over', 4000), 'resign ends the warm-up')
+for (const p of [A, B]) await press(p, '[data-t=bd-leave]')
+ok(await until(async () => !(await A.$('[data-t=g-bd]')) && !(await B.$('[data-t=g-bd]')), 6000), 'both stand up for a fresh game')
+ok(await sitDown(A, seats[0][0], seats[0][1]) && await sitDown(B, seats[1][0], seats[1][1]), 'both sit for the check')
+for (const p of [A, B]) {
+  await press(p, '[data-t=bd-game-chess]'); await press(p, '[data-t=bd-clock-off]')
+  await until(() => p.$('[data-t=bd-ready]:not([disabled])'), 3000)
+  await press(p, '[data-t=bd-ready]')
+}
+ok(await until(async () => (await attr(A, '[data-t=g-bd]', 'data-phase')) === 'play' && (await attr(B, '[data-t=g-bd]', 'data-phase')) === 'play', 6000), 'a new chess game')
+// a3 e6 d3 Bb4+: White is in check and the a-pawn can take the bishop.
+ok(await move(white, 'a2', 'a3'), 'a3')
+ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'black replies')
+ok(await move(black, 'e7', 'e6'), 'e6')
+ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'white again')
+ok(await move(white, 'd2', 'd3'), 'd3')
+ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'black checks')
+ok(await move(black, 'f8', 'b4'), 'Bb4+')
+ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'white is in check')
+await press(white, '[data-sq="a3"]')
+ok(!!await until(() => white.$('[data-sq="b4"] [data-t=bd-cap]'), 3000), 'the capture ring is on the bishop')
+ok(!!await white.$('[data-sq="e1"] [data-t=bd-check]'), 'the check glow is on the white king')
+await shot(A, 'chess-phone-check')
 
 await press(white, '[data-t=bd-resign]')
 ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-phase')) === 'over', 4000), 'resign ends the game')
@@ -152,7 +180,41 @@ for (const p of [A, B]) {
 ok(await until(async () => (await attr(A, '[data-t=g-bd]', 'data-kind')) === 'draughts' && (await attr(A, '[data-t=g-bd]', 'data-phase')) === 'play', 6000), 'draughts is on')
 const draughtsSq = await squaresOk(A)
 ok(!!draughtsSq, 'draughts cells are square within 1px too')
-await shot(A, 'board-draughts-phone')
+const row = '.'.repeat(64).split(''); row[1] = 'R'; row[56] = 'b'
+await A.evaluate(w => window.__world.net.send({ t: 'gact', a: 'place', w }), row.join(''))
+ok(!!await until(() => A.$('[data-t=bd-pc][data-piece="red-king"]'), 4000), 'a crowned draughts piece uses the king art')
+const kingSrc = await A.$eval('[data-piece="red-king"]', e => e.getAttribute('src') || '')
+ok(kingSrc.length > 0 && !(await A.$eval('[data-piece="red-king"]', e => (e.textContent || '').trim())), 'the king is an image')
+await shot(A, 'draughts-phone-king')
+
+// Café door: the OPEN sign's N must not be the old W-shaped glyph.
+{
+  const { execFileSync } = await import('node:child_process')
+  const got = execFileSync('python3', ['-c', `
+from PIL import Image
+def bad(path, x, y):
+    im=Image.open(path).convert('RGBA'); px=im.load()
+    def on(a,b):
+        r,g,b_,al=px[a,b]
+        return g>160 and b_>120 and r<180
+    pat=['#.#','###','###','###','#.#']
+    return all(''.join('#' if on(x+dx,y+dy) else '.' for dx in range(3))==p for dy,p in enumerate(pat))
+print('yes' if bad('src/world/art/cafe-map-landscape.png', 420, 12) or bad('src/world/art/lounge-pixel.png', 196, 12) else 'no')
+`], { encoding: 'utf8' }).trim()
+  ok(got === 'no', 'no OPEW glyph on the café or lounge door')
+}
+const C = await player('c', PHONE, 'Cam')
+await C.goto(APP + WQ.replace('room=games', 'room=cafe-1'), { waitUntil: 'networkidle0' })
+await C.waitForSelector('[data-t=w-room]', { timeout: 20000 })
+ok(await until(async () => (await txt(C, '[data-t=w-room-name]')) === 'Café', 8000), 'Cam is in the café')
+await walkTo(C, 24, 5)
+const doorOn = await C.evaluate(() => {
+  const c = document.querySelector('[data-t=w-canvas]').getBoundingClientRect()
+  const [x, y] = window.__world.tileCss(412 / 16 - 0.5, 14 / 16 - 0.5)
+  return x > c.left + 8 && x < c.right - 8 && y > c.top + 8 && y < c.bottom - 8
+})
+ok(doorOn, 'the café door sign is on screen')
+await shot(C, 'cafe-door')
 
 await browser.close()
 console.log(`\n${n - bad}/${n} checks passed`)

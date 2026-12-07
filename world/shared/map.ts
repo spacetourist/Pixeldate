@@ -76,15 +76,15 @@ export const MAPS: Record<string, MapDef> = {
     '#................................RRR...#',
     '#................................RRR...#',
     '#.....BBBBBB.....................RRR...#',
-    '#.....BBBBBB.......FFFF.........rrr.r..#',
-    '#....bBBBBBBb.....fFFFFf...............#',
-    '#.....BBBBBB.......FFFF................#',
+    '#.....BBBBBB.......FFFF..NnN....rrr.r..#',
+    '#....bBBBBBBb.....fFFFFf.NNN...........#',
+    '#.....BBBBBB.......FFFF..NnN...........#',
     '#.....BBBBBB...........................#',
     '#......b.b.b...........................#',
     '#...........YYYYY......................#',
-    '#.........y.YYYYY.y.......NNNN.........#',
-    '#...........YYYYY........nNNNNn........#',
-    '#...........YYYYY.........NNNN.........#',
+    '#.........y.YYYYY.y....................#',
+    '#...........YYYYY......................#',
+    '#...........YYYYY......................#',
     '#......................................#',
     '########################################',
     ],
@@ -142,10 +142,9 @@ export function useMap(id: MapId) {
     if (id === 'games') {
       tables.push({ id: tables.length, x: 33, y: 9, w: 3, seats: [[32, 13], [33, 13]], extra: [[34, 13], [36, 13]], kind: 'trails' })
     }
-    /** Board games (chess or draughts) on the open brick south-east of the heart, clear of the six painted pieces.
-        Placeholder sprite is paintBoard() — swap that for the designer's table. */
+    /** Board games on the rug east of Four Up. The sprite's top-left is art px (390, 200); seats are the north and south chairs. */
     if (id === 'games') {
-      tables.push({ id: tables.length, x: 26, y: 19, w: 4, seats: [[25, 20], [30, 20]], extra: [], kind: 'board' })
+      tables.push({ id: tables.length, x: 25, y: 13, w: 3, seats: [[26, 13], [26, 15]], extra: [], kind: 'board' })
     }
     b = { tables }; built.set(id, b) }
   TABLES = b.tables

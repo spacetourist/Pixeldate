@@ -13,7 +13,7 @@ const until = async (f, ms = 8000, step = 60) => { const t0 = Date.now(); while 
 await sleep(300)
 
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', protocolTimeout: 90000, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--disable-features=CalculateNativeWinOcclusion', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
-const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { width: 1440, height: 900, deviceScaleFactor: 1 }
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { width: 1440, height: 900, deviceScaleFactor: 1 }, MID = { width: 1024, height: 640, deviceScaleFactor: 1 }
 const ctx = await browser.createBrowserContext()
 async function player(tag, vp, name, extra = {}) {
   const p = await ctx.newPage(); await p.setViewport(vp); p.tag = tag; p.touch = !!vp.hasTouch
@@ -89,6 +89,35 @@ const squaresOk = async (p) => {
   const cells = await cellsOf(p)
   const bad = cells.filter(c => Math.abs(c.w - c.h) > 1)
   return cells.length === 64 && !bad.length ? cells : null
+}
+/** Each cell against the square the frame art paints at that place (28px border, 64px squares, on a 568px board). */
+const artFit = p => p.evaluate(() => {
+  const frame = document.querySelector('.bd-frame')?.getBoundingClientRect()
+  const cells = [...document.querySelectorAll('[data-t=bd-sq]')]
+  if (!frame || cells.length !== 64) return { ok: false, max: 99, worst: 'missing', n: cells.length }
+  let max = 0, worst = ''
+  cells.forEach((e, i) => {
+    const col = i % 8, row = (i / 8) | 0
+    const x = frame.x + frame.width * (28 + col * 64) / 568
+    const y = frame.y + frame.height * (28 + row * 64) / 568
+    const w = frame.width * 64 / 568, h = frame.height * 64 / 568
+    const c = e.getBoundingClientRect()
+    const d = Math.max(Math.abs(c.x - x), Math.abs(c.y - y), Math.abs(c.right - (x + w)), Math.abs(c.bottom - (y + h)))
+    if (d > max) { max = d; worst = e.getAttribute('data-sq') || String(i) }
+  })
+  const frameEl = document.querySelector('.bd-frame')
+  return { ok: max <= 1, max, worst, kind: document.querySelector('[data-t=g-bd]')?.getAttribute('data-kind') || '', flip: frameEl?.classList.contains('flip') ? 'b' : frameEl?.classList.contains('draughts') ? 'plain' : 'w' }
+})
+const SIZES = [[PHONE, '390x844'], [DESK, '1440x900'], [MID, '1024x640']]
+const lineUpAll = async (who, p) => {
+  for (const [vp, name] of SIZES) {
+    await front(p); await p.setViewport(vp); p.touch = !!vp.hasTouch
+    await until(() => p.$$eval('[data-t=bd-sq]', els => els.length === 64), 4000)
+    await sleep(200)
+    const r = await artFit(p)
+    console.log('  align', who, name, JSON.stringify(r))
+    ok(!!r?.ok, `${who} at ${name}: each cell covers its art square within 1px (${r ? r.max.toFixed(2) + 'px at ' + r.worst : 'no board'})`)
+  }
 }
 const move = async (p, from, to) => {
   await press(p, `[data-sq="${from}"]`)
@@ -193,6 +222,12 @@ const pcs = await A.$$eval('[data-t=bd-pc]', els => els.map(e => ({ tag: e.tagNa
 ok(pcs.length === 32 && pcs.every(p => p.tag === 'IMG' && /^(w|b)[KQRBNP]$/.test(p.piece) && p.text === ''), 'chess pieces are images, not letters (' + pcs.length + ')')
 const white = (await attr(A, '[data-t=bd-board]', 'data-flip')) === '0' ? A : B
 const black = white === A ? B : A
+await lineUpAll('white', white)
+await lineUpAll('black', black)
+await white.setViewport(DESK); white.touch = false; await sleep(300); await shot(white, 'chess-desk-white')
+await black.setViewport(DESK); black.touch = false; await sleep(300); await shot(black, 'chess-desk-black')
+await black.setViewport(PHONE); black.touch = true; await sleep(300); await shot(black, 'chess-phone-black')
+await A.setViewport(PHONE); A.touch = true; await B.setViewport(DESK); B.touch = false; await sleep(200)
 ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 3000), 'white to move')
 await shot(white.tag === 'a' ? white : A, 'chess-phone-start')
 await shot(B, 'chess-desk')
@@ -266,6 +301,11 @@ for (const p of [A, B]) {
   await press(p, '[data-t=bd-ready]')
 }
 ok(await until(async () => (await attr(A, '[data-t=g-bd]', 'data-kind')) === 'draughts' && (await attr(A, '[data-t=g-bd]', 'data-phase')) === 'play', 6000), 'draughts is on')
+await lineUpAll('white draughts', white)
+await lineUpAll('black draughts', black)
+await front(A); await A.setViewport(PHONE); A.touch = true; await B.setViewport(DESK); B.touch = false
+await until(() => A.$$eval('[data-t=bd-sq]', els => els.length === 64), 4000)
+await sleep(250)
 const draughtsSq = await squaresOk(A)
 ok(!!draughtsSq, 'draughts cells are square within 1px too')
 const row = '.'.repeat(64).split(''); row[1] = 'R'; row[56] = 'b'

@@ -3,7 +3,7 @@
    the café's native 16 px grid, scaled by an INTEGER factor k in device pixels with nearest sampling, so every art pixel
    is exactly k×k screen pixels. */
 import { MAP, W, H, TILE, at, TABLES, isPianoSeat, isBoardSeat, CUR } from '../../world/shared/map.ts'
-import { BOARD_FLOOR, BOARD_CHAIR_N, BOARD_CHAIR_S, BOARD_PLAQUE, BOARD_SEAT_N, BOARD_SEAT_S, boardZ } from './board-art.ts'
+import { BOARD_FLOOR, BOARD_CHAIR_N, BOARD_CHAIR_S, BOARD_PLAQUE, BOARD_SEAT_N, BOARD_SEAT_S, BOARD_NORTH_DROP, BOARD_TOP_Y, boardZ } from './board-art.ts'
 import { PIANO_PX, PIECE, NOTE, noteEveryMs } from '../../world/shared/piano.ts'
 import { SOFAS, seatOf, seatPx } from '../../world/shared/sofa.ts'
 import { DUET, DUET_PX, partAt, type Part } from '../../world/shared/duet.ts'
@@ -109,7 +109,8 @@ export type Layout = 'phone' | 'desk'
 export type Arrow = { id: number; ids: number[]; n: number; x: number; y: number; dir: Edge; cover: boolean; badge: string }
 type Spr = { t: Texture; ax: number; fy: number }
 /** sx, sy: sprite cell top-left this frame (art px, map space), for the markers and the bubble tail */
-type Ent = { root: Container; shadow: Sprite; me: Sprite; sel: Sprite; body: Sprite; legs: Sprite; mark: Sprite; sx: number; sy: number; sit: boolean }
+type Ent = { root: Container; shadow: Sprite; me: Sprite; sel: Sprite; body: Sprite; legs: Sprite; mark: Sprite; sx: number; sy: number; sit: boolean
+  /** board seat: feet art-y, and a cropped copy of the north sitter so the legs stop at the tabletop */ feet: number; clip: Texture | null; clipH: number }
 type Box = [number, number, number, number]
 const hit = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 
@@ -288,7 +289,7 @@ export class Renderer {
     const T = this.T, root = new Container(), shadow = new Sprite(T.shadow), me = new Sprite(T.me), sel = new Sprite(T.sel), body = new Sprite(), mark = new Sprite()
     const legs = new Sprite(); legs.visible = false; legs.label = 'legs-' + id
     root.addChild(shadow, me, sel, body); this.people.addChild(root, legs); this.marks.addChild(mark)
-    x = { root, shadow, me, sel, body, legs, mark, sx: 0, sy: 0, sit: false }; this.ents.set(id, x); return x
+    x = { root, shadow, me, sel, body, legs, mark, sx: 0, sy: 0, sit: false, feet: 0, clip: null, clipH: 0 }; this.ents.set(id, x); return x
   }
   frame(net: WorldNet, now: number) {
     this.frames.push(now); while (this.frames.length && now - this.frames[0] > 1000) this.frames.shift(); this.fps = this.frames.length
@@ -361,12 +362,15 @@ export class Renderer {
         // the legs layer, same offset as the body, over the sofa front
         x.legs.texture = this.sprite(e.id, pav, 'down', 'sofaLegs').t; x.legs.position.set(sx, sy); x.legs.zIndex = sofaZ(SOFAS[st[0]].y, 5 + st[1]) }
       else if (sit && isBoardSeat(Math.floor(e.x), Math.floor(e.y))) {
-        // North chair faces down the screen (in front of the chair, behind the table). South faces up
-        // (in front of the table, behind the chair back).
+        // North chair faces down the screen. Its back is drawn first (behind the sitter) so the top rail
+        // still shows above the shoulders. The sitter is lowered onto the far rim and clipped there, so the
+        // legs stay under the top instead of sinking into the wood. South faces up, in front of the table
+        // and behind the chair back.
         const south = d === 'up'
         const seat = south ? BOARD_SEAT_S : BOARD_SEAT_N
-        fx = seat.x; fy = seat.y; sx = fx - s.ax; sy = fy - s.fy
+        fx = seat.x; fy = seat.y + (south ? 0 : BOARD_NORTH_DROP); sx = fx - s.ax; sy = fy - s.fy
         seatZ = south ? boardZ(47, 0) : boardZ(16, 1)
+        x.feet = fy
       } else if (sit && (d === 'right' || d === 'left')) {
         // GD's chair tile is 16x32 with its top on the back-rest row (the seat tile's row - 1); the map art already has the
         // chair and the table, so drawing the sitter over it gives chair, table, sitter (feet tuck under the table)
@@ -375,6 +379,15 @@ export class Renderer {
       } else { if (sit) { fx = Math.floor(e.x) * TILE + 8; fy = Math.floor(e.y) * TILE + 8 } sx = fx - s.ax; sy = fy - s.fy }
       x.legs.visible = onSofa
       x.body.texture = s.t; x.body.position.set(sx, sy); x.sx = sx; x.sy = sy; x.sit = sit
+      if (!sit || !isBoardSeat(Math.floor(e.x), Math.floor(e.y))) x.feet = 0
+      // North sitter only: keep the rows above the far rim, drop the rest.
+      if (sit && isBoardSeat(Math.floor(e.x), Math.floor(e.y)) && d !== 'up') {
+        const cut = Math.max(1, Math.min(WALK_H, Math.round(BOARD_TOP_Y - sy)))
+        if (!x.clip || x.clip.source !== s.t.source || x.clipH !== cut) {
+          x.clip?.destroy(); x.clip = new Texture({ source: s.t.source, frame: new Rectangle(0, 0, WALK_W, cut) }); x.clipH = cut
+        }
+        x.body.texture = x.clip
+      }
       x.root.zIndex = seatZ || fy * 1024 + (e.id & 1023)
       x.shadow.visible = !sit; x.shadow.position.set(fx - 6, fy - 2)
       x.me.visible = !!(e.f & F_ME); x.me.position.set(fx - 7, fy + 1)

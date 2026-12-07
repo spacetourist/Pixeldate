@@ -1,7 +1,11 @@
 /* Board games fullscreen. The frame and pieces are the designer's SVGs.
    Swap: the urls under art/board. The shell is bj-table.css. The floor table is art/lounge/board-games. */
 .bd-screen.bj-screen { background: #140e08 }
-.bd-screen .bd-felt { --bd: min(100cqi, calc(100cqb - 2.6rem)); container-type: size; background: #1a120c; border: 0; border-radius: 8px; align-items: center; justify-content: center; overflow: hidden }
+.bd-screen .bd-felt {
+  /* Two name rows (about 1.2rem each) plus the gap sit with the square, so the board fills the felt and stays centred. */
+  --bd: min(100cqi, calc(100cqb - 3.2rem)); container-type: size; background: #1a120c; border: 0; border-radius: 8px;
+  align-items: center; justify-content: center; overflow: hidden; gap: 4px; padding: 4px 8px;
+}
 .bd-pick { display: grid; gap: 10px; justify-items: center; padding: 8px }
 .bd-pick h3 { margin: 0; font: 400 22px/1 var(--font-px, monospace); color: #E8D2A8 }
 .bd-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center }
@@ -26,10 +30,12 @@
 }
 .bd-sq.dark { background-image: url('./art/board/tiles/sq-dark.svg') }
 .bd-ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0 }
+.bd-ov.glow { opacity: 0.7 }
 .bd-ov.dot, .bd-ov.cap { z-index: 2 }
 .bd-pc { position: relative; z-index: 1; width: 95%; height: 95%; object-fit: contain; background: none; border-radius: 0; box-shadow: none; pointer-events: none }
 .bd-promo { position: relative; z-index: 2; display: flex; gap: 4px; background: #1a120c; padding: 4px; border: 2px solid #E8D2A8 }
-.bd-clocks { display: flex; justify-content: space-between; width: var(--bd); flex: none; color: #E8D2A8; font: 700 13px/1.2 var(--font-ui) }
-.bd-clocks .hot { color: #FFD84D }
+.bd-who { margin: 0; width: var(--bd); min-height: 1.15rem; display: flex; justify-content: center; align-items: baseline; gap: 8px; flex: none;
+  color: #E8D2A8; font: 700 13px/1.15 var(--font-ui) }
+.bd-who.me { color: #FFF1C1 }
 .bd-acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap }
 .bd-acts .w-btn { min-height: 40px }

@@ -13,7 +13,7 @@ const until = async (f, ms = 8000, step = 60) => { const t0 = Date.now(); while 
 await sleep(300)
 
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', protocolTimeout: 90000, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--disable-features=CalculateNativeWinOcclusion', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
-const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { width: 1440, height: 900, deviceScaleFactor: 1 }
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { width: 1440, height: 900, deviceScaleFactor: 1 }, MID = { width: 1024, height: 640, deviceScaleFactor: 1 }
 const ctx = await browser.createBrowserContext()
 async function player(tag, vp, name, extra = {}) {
   const p = await ctx.newPage(); await p.setViewport(vp); p.tag = tag; p.touch = !!vp.hasTouch
@@ -90,6 +90,35 @@ const squaresOk = async (p) => {
   const bad = cells.filter(c => Math.abs(c.w - c.h) > 1)
   return cells.length === 64 && !bad.length ? cells : null
 }
+/** Each cell against the square the frame art paints at that place (28px border, 64px squares, on a 568px board). */
+const artFit = p => p.evaluate(() => {
+  const frame = document.querySelector('.bd-frame')?.getBoundingClientRect()
+  const cells = [...document.querySelectorAll('[data-t=bd-sq]')]
+  if (!frame || cells.length !== 64) return { ok: false, max: 99, worst: 'missing', n: cells.length }
+  let max = 0, worst = ''
+  cells.forEach((e, i) => {
+    const col = i % 8, row = (i / 8) | 0
+    const x = frame.x + frame.width * (28 + col * 64) / 568
+    const y = frame.y + frame.height * (28 + row * 64) / 568
+    const w = frame.width * 64 / 568, h = frame.height * 64 / 568
+    const c = e.getBoundingClientRect()
+    const d = Math.max(Math.abs(c.x - x), Math.abs(c.y - y), Math.abs(c.right - (x + w)), Math.abs(c.bottom - (y + h)))
+    if (d > max) { max = d; worst = e.getAttribute('data-sq') || String(i) }
+  })
+  const frameEl = document.querySelector('.bd-frame')
+  return { ok: max <= 1, max, worst, kind: document.querySelector('[data-t=g-bd]')?.getAttribute('data-kind') || '', flip: frameEl?.classList.contains('flip') ? 'b' : frameEl?.classList.contains('draughts') ? 'plain' : 'w' }
+})
+const SIZES = [[PHONE, '390x844'], [DESK, '1440x900'], [MID, '1024x640']]
+const lineUpAll = async (who, p) => {
+  for (const [vp, name] of SIZES) {
+    await front(p); await p.setViewport(vp); p.touch = !!vp.hasTouch
+    await until(() => p.$$eval('[data-t=bd-sq]', els => els.length === 64), 4000)
+    await sleep(200)
+    const r = await artFit(p)
+    console.log('  align', who, name, JSON.stringify(r))
+    ok(!!r?.ok, `${who} at ${name}: each cell covers its art square within 1px (${r ? r.max.toFixed(2) + 'px at ' + r.worst : 'no board'})`)
+  }
+}
 const move = async (p, from, to) => {
   await press(p, `[data-sq="${from}"]`)
   const dotted = await until(() => p.$(`[data-sq="${to}"] [data-t=bd-dot]`), 2000)
@@ -126,6 +155,23 @@ const north = await until(async () => { const d = await depthOf(); return d.peop
 console.log('  depth north', JSON.stringify(north))
 ok(!!north, 'the north sitter draws behind the table')
 ok(await until(() => A.$('[data-t=g-bd]'), 8000), 'sitting opens the board')
+ok(await sitDown(B, seats[1][0], seats[1][1]), `Bea sits opposite (${seats[1]})`)
+await front(A)
+const both = await until(async () => { const d = await depthOf(); return d.people.length === 2 && d.people[0] < d.table && d.people[1] > d.table && d.people[1] < d.chairS ? d : null }, 3000)
+console.log('  depth both', JSON.stringify(both))
+ok(!!both, 'the south sitter draws in front of the table and behind the chair')
+const posed = await until(async () => A.evaluate(() => {
+  const r = window.__world.r
+  const chair = r.people.children.find(c => c.label === 'board-chair-n')
+  const people = [...r.ents.values()].filter(e => e.feet).map(e => ({ feet: e.feet, y: Math.round(e.body.position.y), cut: e.body.texture.frame.height, z: e.root.zIndex }))
+  const north = people.find(p => p.feet === 221), south = people.find(p => p.feet === 244)
+  if (!north || !south || !chair) return null
+  return { chairY: chair.position.y, chairZ: chair.zIndex, north, south }
+}), 3000)
+console.log('  posed', JSON.stringify(posed))
+ok(!!posed && posed.north.cut < 32 && posed.north.y + posed.north.cut === 210, 'the north sitter is 12px lower and clipped on the tabletop')
+ok(!!posed && posed.south.feet === 244, 'the south seat is unchanged')
+ok(!!posed && posed.chairZ < posed.north.z && posed.chairY < posed.north.y + 16 && posed.north.y + posed.north.cut > posed.chairY, 'the north chair rail is behind the sitter and above the shoulders')
 const hideBoard = show => A.evaluate(show => {
   let s = document.getElementById('seat-shot')
   if (!show) { if (!s) { s = document.createElement('style'); s.id = 'seat-shot'; document.head.append(s) } s.textContent = '[data-t=g-bd]{visibility:hidden !important}' }
@@ -145,11 +191,6 @@ const clip = await tableClip()
 await A.screenshot({ path: `${OUT}lounge-board-seat-phone.png`, clip })
 console.log('  📷', `${OUT}lounge-board-seat-phone.png`, JSON.stringify(clip))
 await hideBoard(true)
-ok(await sitDown(B, seats[1][0], seats[1][1]), `Bea sits opposite (${seats[1]})`)
-await front(A)
-const both = await until(async () => { const d = await depthOf(); return d.people.length === 2 && d.people[0] < d.table && d.people[1] > d.table && d.people[1] < d.chairS ? d : null }, 3000)
-console.log('  depth both', JSON.stringify(both))
-ok(!!both, 'the south sitter draws in front of the table and behind the chair')
 for (const p of [A, B]) ok(await until(() => p.$('[data-t=g-bd]'), 8000), p.tag + ' sees the board table')
 for (const p of [A, B]) {
   await press(p, '[data-t=bd-game-chess]'); await press(p, '[data-t=bd-clock-off]')
@@ -157,10 +198,36 @@ for (const p of [A, B]) {
   await press(p, '[data-t=bd-ready]')
 }
 ok(await until(async () => (await attr(A, '[data-t=g-bd]', 'data-phase')) === 'play' && (await attr(B, '[data-t=g-bd]', 'data-phase')) === 'play', 6000), 'both picked chess, no clock')
+const boardBox = p => p.evaluate(() => {
+  const b = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, b: r.bottom, h: r.height } }
+  return {
+    head: b(document.querySelector('.bj-top')), bar: b(document.querySelector('.bj-bar')),
+    frame: b(document.querySelector('.bd-frame')), opp: b(document.querySelector('[data-t=bd-opp]')), me: b(document.querySelector('[data-t=bd-me]')),
+    names: {
+      me: document.querySelector('[data-t=bd-name-me]')?.textContent ?? '',
+      opp: document.querySelector('[data-t=bd-name-opp]')?.textContent ?? '',
+      cMe: document.querySelector('[data-t=bd-clock-me]')?.textContent ?? '',
+      cOpp: document.querySelector('[data-t=bd-clock-opp]')?.textContent ?? '',
+    },
+  }
+})
+const offBox = await boardBox(A)
+console.log('  off', JSON.stringify(offBox.names), 'gaps', offBox.opp && offBox.head ? Math.round(offBox.opp.y - offBox.head.b) : '-', offBox.me && offBox.bar ? Math.round(offBox.bar.y - offBox.me.b) : '-')
+ok(offBox.names.me === 'You' && offBox.names.opp === 'Bea', 'You is under the board and the opponent is named above it')
+ok(offBox.opp && offBox.frame && offBox.opp.b <= offBox.frame.y + 1 && offBox.me.y >= offBox.frame.b - 1, 'the name rows sit against the board')
+ok(offBox.head && offBox.bar && Math.abs((offBox.opp.y - offBox.head.b) - (offBox.bar.y - offBox.me.b)) < 48, 'the board is centred between the header and the action bar')
+ok(offBox.names.cMe === '' && offBox.names.cOpp === '' && !/\d:\d\d/.test(offBox.names.me + offBox.names.opp), 'a clock set to Off shows no clock text')
+await shot(A, 'chess-phone-off')
 const pcs = await A.$$eval('[data-t=bd-pc]', els => els.map(e => ({ tag: e.tagName, piece: e.getAttribute('data-piece') || '', text: (e.textContent || '').trim() })))
 ok(pcs.length === 32 && pcs.every(p => p.tag === 'IMG' && /^(w|b)[KQRBNP]$/.test(p.piece) && p.text === ''), 'chess pieces are images, not letters (' + pcs.length + ')')
 const white = (await attr(A, '[data-t=bd-board]', 'data-flip')) === '0' ? A : B
 const black = white === A ? B : A
+await lineUpAll('white', white)
+await lineUpAll('black', black)
+await white.setViewport(DESK); white.touch = false; await sleep(300); await shot(white, 'chess-desk-white')
+await black.setViewport(DESK); black.touch = false; await sleep(300); await shot(black, 'chess-desk-black')
+await black.setViewport(PHONE); black.touch = true; await sleep(300); await shot(black, 'chess-phone-black')
+await A.setViewport(PHONE); A.touch = true; await B.setViewport(DESK); B.touch = false; await sleep(200)
 ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 3000), 'white to move')
 await shot(white.tag === 'a' ? white : A, 'chess-phone-start')
 await shot(B, 'chess-desk')
@@ -190,28 +257,38 @@ for (const p of [A, B]) await press(p, '[data-t=bd-leave]')
 ok(await until(async () => !(await A.$('[data-t=g-bd]')) && !(await B.$('[data-t=g-bd]')), 6000), 'both stand up for a fresh game')
 ok(await sitDown(A, seats[0][0], seats[0][1]) && await sitDown(B, seats[1][0], seats[1][1]), 'both sit for the check')
 for (const p of [A, B]) {
-  await press(p, '[data-t=bd-game-chess]'); await press(p, '[data-t=bd-clock-off]')
+  await press(p, '[data-t=bd-game-chess]'); await press(p, '[data-t=bd-clock-5]')
   await until(() => p.$('[data-t=bd-ready]:not([disabled])'), 3000)
   await press(p, '[data-t=bd-ready]')
 }
-ok(await until(async () => (await attr(A, '[data-t=g-bd]', 'data-phase')) === 'play' && (await attr(B, '[data-t=g-bd]', 'data-phase')) === 'play', 6000), 'a new chess game')
-// a3 e6 d3 Bb4+: White is in check and the a-pawn can take the bishop.
-ok(await move(white, 'a2', 'a3'), 'a3')
+ok(await until(async () => (await attr(A, '[data-t=g-bd]', 'data-phase')) === 'play' && (await attr(B, '[data-t=g-bd]', 'data-phase')) === 'play', 6000), 'a new chess game, 5+0')
+const five = await boardBox(A)
+ok(/^\d:\d\d$/.test(five.names.cMe) && /^\d:\d\d$/.test(five.names.cOpp), '5+0 shows a clock for You and for the opponent (' + five.names.cMe + ' / ' + five.names.cOpp + ')')
+ok(five.opp && five.frame && five.opp.b <= five.frame.y + 1 && five.me.y >= five.frame.b - 1, 'with a clock, the names stay above and below the board')
+await shot(A, 'chess-phone-5')
+await shot(B, 'chess-desk')
+// e4 d5 exd5 e6 Bb5+: the bishop checks the black king on the light square e8, and the game is still going.
+ok(await move(white, 'e2', 'e4'), 'e4')
 ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'black replies')
+ok(await move(black, 'd7', 'd5'), 'd5')
+ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'white can take')
+await press(white, '[data-sq="e4"]')
+ok(!!await until(() => white.$('[data-sq="d5"] [data-t=bd-cap]'), 3000), 'the capture ring is on the pawn')
+await press(white, '[data-sq="d5"]')
+ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'black to move after the capture')
 ok(await move(black, 'e7', 'e6'), 'e6')
-ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'white again')
-ok(await move(white, 'd2', 'd3'), 'd3')
-ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'black checks')
-ok(await move(black, 'f8', 'b4'), 'Bb4+')
-ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'white is in check')
-await press(white, '[data-sq="a3"]')
-ok(!!await until(() => white.$('[data-sq="b4"] [data-t=bd-cap]'), 3000), 'the capture ring is on the bishop')
-ok(!!await white.$('[data-sq="e1"] [data-t=bd-check]'), 'the check glow is on the white king')
+ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-turn')) === 'me', 4000), 'white checks')
+ok(await move(white, 'f1', 'b5'), 'Bb5+')
+ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-turn')) === 'me' && /check/.test(await txt(black, '[data-t=g-status]')), 4000), 'black is in check')
+const glowSq = await black.$eval('[data-t=bd-check]', e => e.closest('[data-sq]')?.getAttribute('data-sq') ?? '')
+const glowLight = glowSq ? await black.$eval(`[data-sq="${glowSq}"]`, e => !e.classList.contains('dark')) : false
+const glowOp = await black.$eval('[data-t=bd-check]', e => getComputedStyle(e).opacity).catch(() => '')
+ok(glowSq === 'e8' && glowLight, 'the check glow is on the king on a light square (' + glowSq + ')')
+ok(Math.abs(parseFloat(glowOp) - 0.7) < 0.05, 'the check glow is about 70% opacity (' + glowOp + ')')
 await shot(A, 'chess-phone-check')
-
-await press(white, '[data-t=bd-resign]')
-ok(await until(async () => (await attr(black, '[data-t=g-bd]', 'data-phase')) === 'over', 4000), 'resign ends the game')
-const status = await txt(black, '[data-t=g-status]')
+await press(black, '[data-t=bd-resign]')
+ok(await until(async () => (await attr(white, '[data-t=g-bd]', 'data-phase')) === 'over', 4000), 'resign ends the game')
+const status = await txt(white, '[data-t=g-status]')
 ok(/win/i.test(status), 'the other player is told they win (' + status + ')')
 
 for (const p of [A, B]) await press(p, '[data-t=bd-leave]')
@@ -224,6 +301,11 @@ for (const p of [A, B]) {
   await press(p, '[data-t=bd-ready]')
 }
 ok(await until(async () => (await attr(A, '[data-t=g-bd]', 'data-kind')) === 'draughts' && (await attr(A, '[data-t=g-bd]', 'data-phase')) === 'play', 6000), 'draughts is on')
+await lineUpAll('white draughts', white)
+await lineUpAll('black draughts', black)
+await front(A); await A.setViewport(PHONE); A.touch = true; await B.setViewport(DESK); B.touch = false
+await until(() => A.$$eval('[data-t=bd-sq]', els => els.length === 64), 4000)
+await sleep(250)
 const draughtsSq = await squaresOk(A)
 ok(!!draughtsSq, 'draughts cells are square within 1px too')
 const row = '.'.repeat(64).split(''); row[1] = 'R'; row[56] = 'b'

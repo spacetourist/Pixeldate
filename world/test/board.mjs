@@ -73,6 +73,22 @@ await test('draughts: forced capture, multi-jump, crown', () => {
   assert.equal(k.board[0][1], 2, 'crowned'); assert.equal(k.last.k, 'crown'); assert.equal(k.turn, 'b')
 })
 
+await test('clock off keeps the chess clock at zero; the 60s wait is the AFK forfeit', () => {
+  let now = 1000; const c = () => ({ now, rnd: () => 0 })
+  const s = B.Board.start(['white', 'black'], c())
+  assert.equal(B.Board.act(s, 'white', { a: 'pick', g: 'chess', c: 'off' }, c()), '')
+  assert.equal(B.Board.act(s, 'black', { a: 'pick', g: 'chess', c: 'off' }, c()), '')
+  assert.equal(s.clock, 'off'); assert.equal(s.wMs, 0); assert.equal(s.bMs, 0)
+  now += 30_000
+  assert.equal(B.Board.tick(s, c()), false, 'half a minute is not a flag')
+  assert.equal(B.Board.act(s, 'white', { a: 'move', from: 'e2', to: 'e4' }, c()), '')
+  assert.equal(s.phase, 'play'); assert.equal(s.wMs, 0); assert.equal(s.bMs, 0)
+  const v = B.Board.view(s, 'black', c())
+  assert.equal(v.clock, 'off'); assert.equal(v.wMs, 0); assert.equal(v.bMs, 0)
+  now = s.turnAt + B.AFK_MS
+  assert.equal(B.Board.tick(s, c()), true); assert.equal(s.phase, 'over'); assert.equal(s.last.k, 'time')
+})
+
 await test('room: two clients pick chess, move, resign, no coins', async () => {
   M.useMap('games'); const t = M.TABLES.find(x => x.kind === 'board'); const seats = [...t.seats, ...t.extra]; M.useMap('cafe-landscape')
   const A = await J({ name: 'Ann' }), B = await J({ name: 'Bo' })

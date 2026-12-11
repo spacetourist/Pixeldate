@@ -1,35 +1,46 @@
 /* Board games fullscreen. The frame and pieces are the designer's SVGs.
    Swap: the urls under art/board. The shell is bj-table.css. The floor table is art/lounge/board-games. */
 .bd-screen.bj-screen { background: #140e08 }
-.bd-screen .bd-felt { --bd: min(100cqi, calc(100cqb - 2.6rem)); container-type: size; background: #1a120c; border: 0; border-radius: 8px; align-items: center; justify-content: center; overflow: hidden }
+.bd-screen .bd-felt {
+  /* Two name rows (about 1.2rem each) plus the gap sit with the square, so the board fills the felt and stays centred. */
+  --bd: min(100cqi, calc(100cqb - 3.2rem)); container-type: size; background: #1a120c; border: 0; border-radius: 8px;
+  align-items: center; justify-content: center; overflow: hidden; gap: 4px; padding: 4px 8px;
+}
 .bd-pick { display: grid; gap: 10px; justify-items: center; padding: 8px }
 .bd-pick h3 { margin: 0; font: 400 22px/1 var(--font-px, monospace); color: #E8D2A8 }
 .bd-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center }
 .bd-row button { min-height: 44px; min-width: 88px }
 .bd-row button.on { box-shadow: 0 0 0 2px #48E5C2 }
-/* The frame is one square. 4.93% padding is the wooden border (28/568). The grid inside stays square. */
+/* The frame is one square. The wooden border is 28/568 of the frame, and the 8×8 squares start there.
+   The grid is positioned against the frame itself. A percentage padding would be a fraction of the felt
+   (the parent), so a board centred in a wide desktop felt was inset by the wrong amount and the art
+   squares slipped off the cells. board-w, board-b and board-plain share this geometry. */
 .bd-frame {
-  width: var(--bd); height: var(--bd); aspect-ratio: 1; box-sizing: border-box; padding: 4.93%; flex: none;
+  position: relative;
+  width: var(--bd); height: var(--bd); aspect-ratio: 1; box-sizing: border-box; padding: 0; flex: none;
   background: url('./art/board/board-w.svg') center / 100% 100% no-repeat;
 }
 .bd-frame.flip { background-image: url('./art/board/board-b.svg') }
 .bd-frame.draughts { background-image: url('./art/board/board-plain.svg') }
 .bd-board {
-  width: 100%; height: 100%; aspect-ratio: 1;
+  position: absolute; left: calc(100% * 28 / 568); top: calc(100% * 28 / 568);
+  width: calc(100% * 512 / 568); height: calc(100% * 512 / 568);
   display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr));
   border: 0; touch-action: manipulation;
 }
 .bd-sq {
   position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; min-height: 0;
-  aspect-ratio: 1; margin: 0; padding: 0; border: 0; box-sizing: border-box; line-height: 0; cursor: pointer;
+  margin: 0; padding: 0; border: 0; box-sizing: border-box; line-height: 0; cursor: pointer;
   background: url('./art/board/tiles/sq-light.svg') center / 100% 100% no-repeat;
 }
 .bd-sq.dark { background-image: url('./art/board/tiles/sq-dark.svg') }
 .bd-ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0 }
+.bd-ov.glow { opacity: 0.7 }
 .bd-ov.dot, .bd-ov.cap { z-index: 2 }
 .bd-pc { position: relative; z-index: 1; width: 95%; height: 95%; object-fit: contain; background: none; border-radius: 0; box-shadow: none; pointer-events: none }
 .bd-promo { position: relative; z-index: 2; display: flex; gap: 4px; background: #1a120c; padding: 4px; border: 2px solid #E8D2A8 }
-.bd-clocks { display: flex; justify-content: space-between; width: var(--bd); flex: none; color: #E8D2A8; font: 700 13px/1.2 var(--font-ui) }
-.bd-clocks .hot { color: #FFD84D }
+.bd-who { margin: 0; width: var(--bd); min-height: 1.15rem; display: flex; justify-content: center; align-items: baseline; gap: 8px; flex: none;
+  color: #E8D2A8; font: 700 13px/1.15 var(--font-ui) }
+.bd-who.me { color: #FFF1C1 }
 .bd-acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap }
 .bd-acts .w-btn { min-height: 40px }

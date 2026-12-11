@@ -71,12 +71,15 @@ export default function BoardTable({ game, name, send, stand, desk, onLeave }: {
   const rows = flip ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7]
   const live = game ? Math.max(0, game.turnLeft - (performance.now() - t0)) : 0
   const who = (side: 'w' | 'b') => name(game?.ps.find(p => p.color === side)?.id ?? 0)
+  const timed = !!game && game.phase === 'play' && !!game.clock && game.clock !== 'off'
+  const mover = game?.ps.find(p => p.id === game.turn)?.color
   const show = (side: 'w' | 'b') => {
-    if (!game || game.phase !== 'play') return ''
-    if (!game.clock || game.clock === 'off') return game.color === side && mine ? fmt(live) : ''
-    if (game.color === side && mine) return fmt(live)
+    if (!timed || !game) return ''
+    if (mover === side) return fmt(live)
     return fmt(side === 'w' ? game.wMs : game.bMs)
   }
+  const mySide: 'w' | 'b' = game?.color === 'b' ? 'b' : 'w'
+  const oppSide: 'w' | 'b' = mySide === 'w' ? 'b' : 'w'
   const tap = (r: number, c: number) => {
     if (!game || !mine) return
     const id = sqOf(r, c)
@@ -114,7 +117,7 @@ export default function BoardTable({ game, name, send, stand, desk, onLeave }: {
         {!!game?.mine && <p className="bj-note">You chose {game.mine}{game.myClock ? ` · ${game.myClock === 'off' ? 'no clock' : game.myClock + '+0'}` : ''}</p>}
       </div>}
       {game && game.phase !== 'pick' && <>
-        <div className="bd-clocks" data-t="bd-times"><span data-t="bd-time-b">{who('b')} {show('b')}</span><span data-t="bd-time-w">{show('w')} {who('w')}</span></div>
+        <p className="bd-who opp" data-t="bd-opp"><span data-t="bd-name-opp">{who(oppSide)}</span>{show(oppSide) && <span data-t="bd-clock-opp">{show(oppSide)}</span>}</p>
         <div className={'bd-frame' + (flip ? ' flip' : '') + (game.kind === 'draughts' ? ' draughts' : '')} data-flip={flip ? '1' : '0'}>
           <div className="bd-board" data-t="bd-board" data-flip={flip ? '1' : '0'}>
             {rows.flatMap(r => [0, 1, 2, 3, 4, 5, 6, 7].map(c0 => {
@@ -139,6 +142,7 @@ export default function BoardTable({ game, name, send, stand, desk, onLeave }: {
             }))}
           </div>
         </div>
+        <p className="bd-who me" data-t="bd-me"><span data-t="bd-name-me">You</span>{show(mySide) && <span data-t="bd-clock-me">{show(mySide)}</span>}</p>
         {promo && <div className="bd-promo" data-t="bd-promo">{(['q', 'r', 'b', 'n'] as const).map(p =>
           <button key={p} type="button" className="w-btn sm" data-t={'bd-promo-' + p} onClick={() => { send({ t: 'gact', a: 'move', from: promo.from, to: promo.to, p }); setPromo(null) }}>{p.toUpperCase()}</button>)}</div>}
       </>}

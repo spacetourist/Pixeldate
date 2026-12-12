@@ -1,3 +1,7 @@
+# Pixeldate Games Lounge sound packs: licences and sources
+
+v03 (Sweet Twenty, board games, Trails, Letterbox, Four Up, table UI) is in `LICENSES-v03.md`. The notes below are v01; v02's teleport credits are in the same per-file table.
+
 # Pixeldate Games Lounge sound pack v01: licences and sources
 
 Checked on **2026-11-05**. Every file is built from **recorded CC0 samples**. No synthesis was used: piano and glock notes are real VSCO-2 CE recordings, pitch-shifted by at most 1–2 semitones. Processing (trim, EQ, layering, loudness, limiting, crossfade loop) was done for Pixeldate.

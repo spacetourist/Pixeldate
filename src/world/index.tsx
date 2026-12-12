@@ -133,7 +133,7 @@ function World() {
   /** voice emotes: my tray's 3 s cooldown (from my send; resynced from the server's 'slow' reply) */
   const [emoCd, setEmoCd] = useState<EmoteCd>(null), emoCdRef = useRef<EmoteCd>(null); emoCdRef.current = emoCd
   /** the café call (both tapped Start call): the live call, my heart switch (on each call), a re-render tick */
-  const gameRef = useRef<any>(null), bjRef = useRef(false)
+  const gameRef = useRef<any>(null), bjRef = useRef(false), satIds = useRef(new Set<number>())
   const callRef = useRef<CafeCall | null>(null), [call, setCall] = useState<CafeCall | null>(null), [, setCallTick] = useState(0)
   const [heartOn, setHeartOn] = useState(true)
   /** 2c duets: the bench as the server says, the invite sheet (its list), an invite to me, the stinger played per reveal */
@@ -189,6 +189,7 @@ function World() {
       else if (m.t === 'no') { setWhy(REFUSED[m.why] || 'Could not join.'); setPhase('refused'); n.close() }
       else if (m.t === 'add' || m.t === 'del') { setCount(n.pubs.size); if (m.t === 'del') { bubbles.current.delete(m.id); setSel(s => s && s.id === m.id ? null : s) } }
       else if (m.t === 'say' && m.id !== n.me) { bubbles.current.set(m.id, { text: m.text, until: performance.now() + BUBBLE_MS })
+        if (bjRef.current) RA.chat()
         if (m.priv) addPriv(m.text, false, m.id); else addLog(n.pubs.get(m.id)?.name ?? 'Someone', m.text, false, m.id) }
       else if (m.t === 'murmur') murmurs.current.set(m.tb, performance.now() + MURMUR_MS)
       else if (m.t === 'said') {
@@ -263,6 +264,10 @@ function World() {
       const dv = duetRef.current; r.duet = dv ? { on: true, bass: dv.bass, melody: dv.melody, ph: dv.ph, song: dv.song, at: dv.at ? A.perfAt(dv.at) : 0, gone: dv.gone } : DUET_OFF
       r.frame(n, now)
       const me = n.ents.get(n.me)
+      const sitting = new Set<number>()
+      for (const e of n.ents.values()) if ((e.f & F_SIT) && isSeat(Math.floor(e.x), Math.floor(e.y))) sitting.add(e.id)
+      for (const id of sitting) if (!satIds.current.has(id)) RA.sat(id)
+      satIds.current = sitting
       if (me) { A.listen(n.lerpX(me, now), n.lerpY(me, now)); const sat = (me.f & F_SIT) !== 0, fx = Math.floor(me.x), fy = Math.floor(me.y)
         const w = sat && isPianoSeat(fx, fy) ? 'piano' : sat && at(fx, fy) === 'S' ? 'sofa' : ''
         if (w !== whereRef.current) { whereRef.current = w; setWhere(w) }
@@ -526,11 +531,11 @@ function World() {
         <div className="w-over" ref={over} aria-live={layout === 'desk' ? 'off' : 'polite'} />
         {/* GD's voice emote tray; phone: ♪ (café sound on/off, the piano mute everywhere) with the tray to its right */}
         {layout === 'phone' && <button className={'w-note-btn' + (muted ? ' off' : '')} data-t="w-sound" aria-pressed={!muted} aria-label={muted ? 'Café sound off' : 'Café sound on'}
-          onPointerDown={ev => ev.stopPropagation()} onClick={() => { const v = !muted; setMuted(v); pa.current?.setMuted(v) }}>♪</button>}
+          onPointerDown={ev => ev.stopPropagation()} onClick={() => { const v = !muted; setMuted(v); pa.current?.setMuted(v); RA.setMuted(v) }}>♪</button>}
         <EmoteTray layout={layout} cd={emoCd} stop={ev => ev.stopPropagation()} onSend={e => { const t = performance.now(); pa.current?.unlock(); net.current?.send({ t: 'emote', e } as any); setEmoCd({ e, at: t, until: t + EMOTE_COOLDOWN_MS }) }} />
-        {playing && pianoS.by > 0 && <NowPlaying piece={playing} by={pianist} muted={muted} onMute={() => { const v = !muted; setMuted(v); pa.current?.setMuted(v) }} />}
-        {!playing && soloDuetAny && <NowPlaying piece={{ title: soloDuetAny.title } as any} by={`${pianist} · both parts`} muted={muted} onMute={() => { const v = !muted; setMuted(v); pa.current?.setMuted(v) }} />}
-        {duetPlaying && <NowPlaying piece={{ title: duetPlaying.title } as any} by="duet" muted={muted} onMute={() => { const v = !muted; setMuted(v); pa.current?.setMuted(v) }} />}
+        {playing && pianoS.by > 0 && <NowPlaying piece={playing} by={pianist} muted={muted} onMute={() => { const v = !muted; setMuted(v); pa.current?.setMuted(v); RA.setMuted(v) }} />}
+        {!playing && soloDuetAny && <NowPlaying piece={{ title: soloDuetAny.title } as any} by={`${pianist} · both parts`} muted={muted} onMute={() => { const v = !muted; setMuted(v); pa.current?.setMuted(v); RA.setMuted(v) }} />}
+        {duetPlaying && <NowPlaying piece={{ title: duetPlaying.title } as any} by="duet" muted={muted} onMute={() => { const v = !muted; setMuted(v); pa.current?.setMuted(v); RA.setMuted(v) }} />}
         {duet && duetPlaying && duet.ph === 'play' && !duet.me && !sel && pa.current && <DuetCard v={duet} who={who} A={pa.current} />}
         {invOpen && duet?.me === 'bass' && <InviteSheet people={dlist} who={who} song={duet.song} pending={!!duet.inv} onInvite={id => { dsend({ t: 'dinv', id }); setInvOpen(false) }} onClose={() => setInvOpen(false)} />}
         {fade && <div className="w-fade" data-t="w-fade" aria-hidden="true" />}

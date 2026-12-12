@@ -318,10 +318,340 @@
       "loop": false,
       "category": "stinger",
       "description": "gentle airy swoosh with light sparkle (players appear at a lounge table)"
+    },
+    "sideCardPlay": {
+      "takes": [
+        "sideCardPlay_1",
+        "sideCardPlay_2"
+      ],
+      "durationSec": [
+        0.534,
+        0.543
+      ],
+      "gain": 0.6,
+      "loop": false,
+      "category": "sfx",
+      "game": "sweetTwenty",
+      "description": "soft card slap + tiny rising heart-ish glock pair G -> C"
+    },
+    "twentyHit": {
+      "takes": [
+        "twentyHit"
+      ],
+      "durationSec": [
+        0.82
+      ],
+      "gain": 0.65,
+      "loop": false,
+      "category": "stinger",
+      "game": "sweetTwenty",
+      "description": "bright short \"20!\" sting: rolled F5 C6 A5 into a ringing F6 + glock sparkle"
+    },
+    "bust": {
+      "takes": [
+        "bust"
+      ],
+      "durationSec": [
+        0.779
+      ],
+      "gain": 0.6,
+      "loop": false,
+      "category": "stinger",
+      "game": "sweetTwenty",
+      "description": "soft wooden/felt thud + small downward marimba pair A4 -> F4"
+    },
+    "setWin": {
+      "takes": [
+        "setWin"
+      ],
+      "durationSec": [
+        1.095
+      ],
+      "gain": 0.65,
+      "loop": false,
+      "category": "stinger",
+      "game": "sweetTwenty",
+      "description": "short warm 3-note rise on harp: A4 C5 F5 (soft piano + glock on the top note)"
+    },
+    "matchWin": {
+      "takes": [
+        "matchWin"
+      ],
+      "durationSec": [
+        1.6
+      ],
+      "gain": 0.7,
+      "loop": false,
+      "category": "stinger",
+      "game": "sweetTwenty",
+      "description": "slightly bigger ~1.5 s: harp arpeggio F4 A4 C5 F5 A5 into a soft F-major piano chord + glock"
+    },
+    "turnTick": {
+      "takes": [
+        "turnTick_1",
+        "turnTick_2"
+      ],
+      "durationSec": [
+        0.068,
+        0.066
+      ],
+      "gain": 0.35,
+      "loop": false,
+      "category": "sfx",
+      "game": "sweetTwenty",
+      "description": "very quiet clock tick (take 1, higher)"
+    },
+    "pieceMove": {
+      "takes": [
+        "pieceMove_1",
+        "pieceMove_2",
+        "pieceMove_3"
+      ],
+      "durationSec": [
+        0.22,
+        0.219,
+        0.237
+      ],
+      "gain": 0.6,
+      "loop": false,
+      "category": "sfx",
+      "game": "boardGames",
+      "description": "soft wooden tock on F3"
+    },
+    "capture": {
+      "takes": [
+        "capture_1",
+        "capture_2"
+      ],
+      "durationSec": [
+        0.347,
+        0.364
+      ],
+      "gain": 0.65,
+      "loop": false,
+      "category": "sfx",
+      "game": "boardGames",
+      "description": "wood-on-wood click then the taken piece slides off the board"
+    },
+    "check": {
+      "takes": [
+        "check"
+      ],
+      "durationSec": [
+        0.754
+      ],
+      "gain": 0.55,
+      "loop": false,
+      "category": "stinger",
+      "game": "boardGames",
+      "description": "soft chime: open fifth C5 + G5 with quiet glock"
+    },
+    "checkmate": {
+      "takes": [
+        "checkmate"
+      ],
+      "durationSec": [
+        1.25
+      ],
+      "gain": 0.7,
+      "loop": false,
+      "category": "stinger",
+      "game": "boardGames",
+      "description": "gentle sting ~1.2 s: Bb-chord falling to a soft F-major chord with a quiet timpani F3 and a glock note"
+    },
+    "kingCrown": {
+      "takes": [
+        "kingCrown"
+      ],
+      "durationSec": [
+        0.674
+      ],
+      "gain": 0.6,
+      "loop": false,
+      "category": "stinger",
+      "game": "boardGames",
+      "description": "draughts king crowned: two wooden clicks (second lower, stacked piece) + soft glock/bell sparkle"
+    },
+    "drawOffer": {
+      "takes": [
+        "drawOffer"
+      ],
+      "durationSec": [
+        0.85
+      ],
+      "gain": 0.5,
+      "loop": false,
+      "category": "sfx",
+      "game": "boardGames",
+      "description": "soft neutral two-note G4 -> C5 (piano + faint marimba on the second note)"
+    },
+    "chatPing": {
+      "takes": [
+        "chatPing_1",
+        "chatPing_2"
+      ],
+      "durationSec": [
+        0.416,
+        0.379
+      ],
+      "gain": 0.4,
+      "loop": false,
+      "category": "sfx",
+      "game": "tableUI",
+      "description": "soft message ping: plucked F6 (Kenney pluck + harp)"
+    },
+    "sitDown": {
+      "takes": [
+        "sitDown"
+      ],
+      "durationSec": [
+        0.502
+      ],
+      "gain": 0.55,
+      "loop": false,
+      "category": "sfx",
+      "game": "tableUI",
+      "description": "chair creak + cushion rustle, then a light thump"
+    },
+    "trailHum": {
+      "takes": [
+        "trailHum"
+      ],
+      "durationSec": [
+        1.995
+      ],
+      "gain": 0.4,
+      "loop": true,
+      "category": "loop",
+      "game": "trails",
+      "description": "mellow ~2 s per-player hum loop on F3 (174.6 Hz); drive pitch with playbackRate",
+      "loopStart": 0,
+      "loopEnd": 1.995,
+      "duckUnderCallGain": 0.12,
+      "playbackRate": {
+        "min": 0.8,
+        "base": 1.0,
+        "max": 1.6,
+        "baseHz": 174.6,
+        "note": "F3 at rate 1.0; 1.5 = C4, 2.0 = F4; snap to F-major steps (see AUDIO.md) or glide"
+      }
+    },
+    "turnBlip": {
+      "takes": [
+        "turnBlip_1",
+        "turnBlip_2"
+      ],
+      "durationSec": [
+        0.16,
+        0.16
+      ],
+      "gain": 0.5,
+      "loop": false,
+      "category": "sfx",
+      "game": "trails",
+      "description": "short marimba blip F5"
+    },
+    "crash": {
+      "takes": [
+        "crash"
+      ],
+      "durationSec": [
+        0.44
+      ],
+      "gain": 0.65,
+      "loop": false,
+      "category": "sfx",
+      "game": "trails",
+      "description": "punchy short burst: soft kick thump + glass-break crackle (low-passed) + slit-drum body"
+    },
+    "roundWin": {
+      "takes": [
+        "roundWin"
+      ],
+      "durationSec": [
+        0.926
+      ],
+      "gain": 0.65,
+      "loop": false,
+      "category": "stinger",
+      "game": "trails",
+      "description": "short rising marimba sting C5 F5 A5 with soft piano + glock"
+    },
+    "tileType": {
+      "takes": [
+        "tileType_1",
+        "tileType_2",
+        "tileType_3"
+      ],
+      "durationSec": [
+        0.06,
+        0.06,
+        0.06
+      ],
+      "gain": 0.45,
+      "loop": false,
+      "category": "sfx",
+      "game": "letterbox",
+      "description": "soft key tick (tick_004)"
+    },
+    "rowSubmit": {
+      "takes": [
+        "rowSubmit"
+      ],
+      "durationSec": [
+        0.55
+      ],
+      "gain": 0.5,
+      "loop": false,
+      "category": "sfx",
+      "game": "letterbox",
+      "description": "row submitted: soft switch click + tiny harp C5 -> F5"
+    },
+    "wordSolved": {
+      "takes": [
+        "wordSolved"
+      ],
+      "durationSec": [
+        1.15
+      ],
+      "gain": 0.65,
+      "loop": false,
+      "category": "stinger",
+      "game": "letterbox",
+      "description": "word solved: rolled F5 G5 A5 into a held C6 (F-major pentatonic) + marimba + glock sparkle"
+    },
+    "discDrop": {
+      "takes": [
+        "discDrop_1",
+        "discDrop_2"
+      ],
+      "durationSec": [
+        0.285,
+        0.304
+      ],
+      "gain": 0.6,
+      "loop": false,
+      "category": "sfx",
+      "game": "fourUp",
+      "description": "Four Up disc clack: disc against the rail, then landing in the slot"
+    },
+    "fourWin": {
+      "takes": [
+        "fourWin"
+      ],
+      "durationSec": [
+        1.55
+      ],
+      "gain": 0.7,
+      "loop": false,
+      "category": "stinger",
+      "game": "fourUp",
+      "description": "Four Up win: soft French-horn swell on F3 under a rising piano arpeggio F4 A4 C5 F5 + glock"
     }
   },
   "packs": [
     "pd_lounge_v01",
-    "pd_lounge_v02"
+    "pd_lounge_v02",
+    "pd_lounge_v03"
   ]
 }

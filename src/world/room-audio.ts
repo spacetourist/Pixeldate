@@ -23,3 +23,26 @@ export const chime = () => sfx('inviteChime', 'chime')
 export const accept = () => sfx('inviteAccept', 'accept')
 export const decline = () => sfx('inviteDecline', 'decline')
 export const swoosh = () => sfx('teleport', 'swoosh')
+/** Letterbox: a letter tile was typed */
+export const tile = () => sfx('tileType', 'tileType')
+/** café sound button, shared with the piano mute */
+export const setMuted = (m: boolean) => { calls.push(m ? 'mute' : 'unmute'); LA().then(A => A?.setMuted(m)) }
+/** Sweet Twenty turn clock: 3, 2, 1. One play per second. */
+let clockSec = -1
+export function clock(ms: number) {
+  const sec = Math.ceil(ms / 1000)
+  if (sec === clockSec) return
+  clockSec = sec
+  if (sec === 3 || sec === 2 || sec === 1) { calls.push('turnTick:' + sec); LA().then(A => A?.clockTick(sec)) }
+  else if (sec > 3) LA().then(A => A?.clockTick(sec))
+}
+/** table chat from the other player. lounge-audio rate-limits it and holds it under a stinger. */
+export const chat = () => { calls.push('chatPing'); LA().then(A => A?.play('chatPing')) }
+/** a player sat down. Two in the same moment are staggered by 250 ms. */
+let sitArm = 0
+export function sat(id: number) {
+  const delay = sitArm > performance.now() ? 250 : 0
+  sitArm = performance.now() + 250
+  calls.push('sitDown:' + id + (delay ? ':late' : ''))
+  LA().then(A => A?.play('sitDown', delay))
+}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import './bj-table.css'
 import './letterbox-table.css'
 import { CHIPS_NAME } from '../../world/shared/chips.ts'
+import * as RA from './room-audio.ts'
 export type Mark = 'correct' | 'present' | 'absent'
 export interface LbGuess { w: string; marks: Mark[] }
 export interface LbSeat { id: number; choice: 'race' | 'pick' | ''; chose: boolean; locked: boolean; bet: number; n: number; solved: number; done: boolean; away: boolean; seat: number }
@@ -34,7 +35,7 @@ export default function LetterTable({ game, name, send, stand, desk, chips, onLe
   useEffect(() => { const i = setInterval(() => tick(x => x + 1), 250); return () => clearInterval(i) }, [])
   const leave = () => { setLeft(true); onLeave?.(); send({ t: 'gquit' }); stand() }
   const typing = game?.phase === 'play' && !game.done || game?.phase === 'set'
-  const push = (ch: string) => setDraft(d => (d.length >= 5 ? d : d + ch))
+  const push = (ch: string) => setDraft(d => { if (d.length >= 5) return d; RA.tile(); return d + ch })
   const pop = () => setDraft(d => d.slice(0, -1))
   const submit = () => {
     if (!game || draft.length !== 5) return

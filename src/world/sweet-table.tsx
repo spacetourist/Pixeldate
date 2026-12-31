@@ -1,11 +1,12 @@
 /* Full-screen Sweet Twenty. Loaded only when someone sits at that table.
    Main cards: Direction A hearts (swap the suit/file in MainCard). Side cards: heart tiles (swap SideTile). */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './bj-table.css'
 import './sweet-table.css'
 import youSeat from './art/lounge/you-seated.png'
 import jessSeat from './art/lounge/jess-seated.png'
 import { CHIPS_NAME } from '../../world/shared/chips.ts'
+import * as RA from './room-audio.ts'
 export interface SwCell { v: number; side: boolean }
 export interface SwSide { k: 'plus' | 'minus' | 'flip'; n: number }
 export interface SwSeat { id: number; board: SwCell[]; total: number; sideN: number; stood: boolean; bust: boolean; sets: number; bet: number; locked: boolean; seat: number; away: boolean }
@@ -49,9 +50,10 @@ const Board = ({ p, name, me, turn }: { p: SwSeat; name: string; me: boolean; tu
 
 export default function SweetTable({ game, name, send, stand, desk, chips, onLeave }: { game: SwGame | null; name: (id: number) => string; send: (o: object) => void
   stand: () => void; desk: boolean; chips: number | null; onLeave?: () => void }) {
-  const [ante, setAnte] = useState(0), [left, setLeft] = useState(false), [, tick] = useState(0), [t0, setT0] = useState(() => performance.now())
-  useEffect(() => { setT0(performance.now()) }, [game?.seq])
-  useEffect(() => { const i = setInterval(() => tick(x => x + 1), 250); return () => clearInterval(i) }, [])
+  const [ante, setAnte] = useState(0), [left, setLeft] = useState(false), [beat, setBeat] = useState(0), t0 = useRef(performance.now())
+  useEffect(() => { t0.current = performance.now() }, [game?.seq])
+  useEffect(() => { const i = setInterval(() => setBeat(x => x + 1), 250); return () => clearInterval(i) }, [])
+  useEffect(() => { if (game?.phase === 'play') RA.clock(Math.max(0, game.turnLeft - (performance.now() - t0.current))) }, [beat, game?.seq, game?.phase, game?.turnLeft])
   const play = game?.phase === 'play' && game.winner == null
   const bet = !!game && game.phase === 'bet' && !game.locked
   const mine = !!play && game!.turn === game!.me
@@ -67,7 +69,7 @@ export default function SweetTable({ game, name, send, stand, desk, chips, onLea
     }
     addEventListener('keydown', k); return () => removeEventListener('keydown', k)
   })
-  const turnLeft = game ? Math.max(0, game.turnLeft - (performance.now() - t0)) : 0
+  const turnLeft = game ? Math.max(0, game.turnLeft - (performance.now() - t0.current)) : 0
   const me = game?.ps.find(p => p.id === game.me), them = game?.ps.find(p => p.id !== game.me)
   const sets = `${me?.sets ?? 0}–${them?.sets ?? 0}`
   const status = !game ? 'Taking your seat…'
